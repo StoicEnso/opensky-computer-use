@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0 — 6 December 2026
+
+- Select an eligible Chrome window for inactive tabs. Release borrowed tabs instead of closing them, and hand off work with Continue and Take back on the same tab.
+- Add compact browser snapshots, document-bound deltas and short action batches with explicit outcome checks.
+- Add an optional Cua Driver preview for capture-bound background clicks in opted-in apps.
+- Keep native build 1.4.5 and the existing Alongside and Desktop cooperation policy.
+
 ## 1.7.0 — 24 October 2026
 
 - Promote the tested cooperation update to stable with the exact frozen native 1.4.5 binaries; no new native build or signature change from rc.16.

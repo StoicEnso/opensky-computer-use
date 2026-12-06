@@ -28,9 +28,11 @@ Usage: opensky <command> [arguments] [--json]
   activity                              Read external-input idle time (aggregate only)
   agents                                Read local OpenSky client activity and counters
   web install                            Register OpenSky's Chrome native host; print extension setup
+  cua <status|observe|click> [JSON]      Optional Cua background window preview
   web status                             Read the independent browser bridge status
+  web restart                            Restart an older local broker when idle
   web shutdown                           Pause browser control and stop its local bridge
-  web <tabs|snapshot|frames|click|fill|upload|press_key|select_option|screenshot> JSON
+  web <tabs|snapshot|batch|frames|click|fill|upload|press_key|select_option|screenshot> JSON
                                          Background page control through the OpenSky extension
   onboard [--terminal] [--claude]         Guided setup in Chrome or Terminal; verify actual Mac access
   browser list                           List exact Chrome tab/window IDs (after optional setup)
@@ -189,14 +191,20 @@ async function main() {
         ? {...result,error_code:'native_ui_upgrade_required',error:'This Inspector command needs native UI build 1.3.2 or later. Upgrade the native app and complete any macOS consent; existing browser/native workflows can keep using the installed helper.'}
         : result);break;
     }
+    case 'cua': {
+      const params=JSON.parse(args[2]==='-'?readFileSync(0,'utf8'):args.slice(2).join(' ')||'{}');
+      actionOutput(await computer_use.cua_window({...params,action:args[1]??'status'}));break;
+    }
     case 'web': {
       const action=args[1]??'status';
+      if(action==='restart'){const {restartBrowserBridge}=await import('./browser/client.mjs');actionOutput(await restartBrowserBridge());break;}
       if(action==='shutdown'){const {shutdownBrowserBridge}=await import('./browser/client.mjs');output(await shutdownBrowserBridge());break;}
       if(action==='install'){const {installBrowserHost}=await import('../scripts/browser-install.mjs');output(installBrowserHost({runtime:root,home:OPENSKY_HOME}));break;}
       const method='browser_'+action;if(typeof computer_use[method]!=='function')throw new Error('Unknown web action. Run opensky web --help.');
       const source=args[2]==='-'?readFileSync(0,'utf8'):args.slice(2).join(' ')||'{}';let params;try{params=JSON.parse(source);}catch{throw new Error('Web parameters must be a JSON object.');}
       if(!params||typeof params!=='object'||Array.isArray(params))throw new Error('Web parameters must be an object.');
-      actionOutput(await computer_use[method](params));break;
+      const result=await computer_use[method](params);
+      if(checkResult(result))output(result);break;
     }
     case 'onboard': {
       if(args.includes('--terminal')) {

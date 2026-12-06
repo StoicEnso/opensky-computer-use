@@ -41,7 +41,7 @@ export async function startBrowserBridge(settings=browserSettings()) {
   }
   await new Promise((resolve,reject)=>{peers.once('error',reject);peers.listen(settings.socket,resolve);});fs.chmodSync(settings.socket,0o600);
   const body=async req=>{let text='';for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>2*1024*1024)throw new Error('Request too large.');}return JSON.parse(text||'{}');};
-  const status=()=>({ok:true,service:BROWSER_SERVICE,protocol:BROWSER_PROTOCOL,pid:process.pid,connected:connections.size>0,paused:browserPaused(settings),profiles:[...connections.values()].map(c=>({profile_id:c.profile_id,extension_version:c.extension_version})),pending:pending.size});
+  const status=()=>({ok:true,service:BROWSER_SERVICE,protocol:BROWSER_PROTOCOL,workflow_tools:1,pid:process.pid,connected:connections.size>0,paused:browserPaused(settings),profiles:[...connections.values()].map(c=>({profile_id:c.profile_id,extension_version:c.extension_version})),pending:pending.size});
   const server=http.createServer(async(req,res)=>{
     const reply=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
     if(req.headers.host!==`127.0.0.1:${settings.port}`||req.headers.origin||!authorized(req.headers.authorization?.replace(/^Bearer /,'')))return reply(403,{ok:false,error:'Local OpenSky credentials required.'});

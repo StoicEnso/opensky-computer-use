@@ -84,7 +84,7 @@ test('native tray pause cancels once, preserves fresh reads, and resumes only it
 function chromeFixture(){
   const listeners=()=>({handlers:[],addListener(fn){this.handlers.push(fn);}});
   const tabs=new Map([[1,{id:1,windowId:1,url:'https://example.test',active:true,status:'complete'}]]),calls=[],data={};let id=1;
-  return {calls,tabs,storage:{session:{async get(key){return{[key]:data[key]};},async set(value){Object.assign(data,value);}}},debugger:{onDetach:listeners(),onEvent:listeners(),async attach(){},async sendCommand(target,method,params){calls.push(['cdp',method,params]);if(method==='Page.navigate')tabs.get(target.tabId).url=params.url;return{};},async detach(){calls.push('detach');}},tabsApi:{onRemoved:listeners(),onUpdated:listeners(),async query(){return [...tabs.values()];},async get(n){if(!tabs.has(n))throw Error('Tab gone');return tabs.get(n);},async create(value){calls.push(['create',value]);const t={id:++id,windowId:1,...value};tabs.set(t.id,t);return t;},async update(n,value){calls.push(['update',n,value]);Object.assign(tabs.get(n),value);return tabs.get(n);},async remove(n){calls.push(['remove',n]);tabs.delete(n);}}};
+  return {calls,tabs,windows:{async get(id){return {id,type:'normal'};},async getLastFocused(){return null;},async getAll(){return tabs.size?[{id:1,type:'normal',state:'normal'}]:[];}},storage:{session:{async get(key){return{[key]:data[key]};},async set(value){Object.assign(data,value);}}},debugger:{onDetach:listeners(),onEvent:listeners(),async attach(){},async sendCommand(target,method,params){calls.push(['cdp',method,params]);if(method==='Page.navigate')tabs.get(target.tabId).url=params.url;return{};},async detach(){calls.push('detach');}},tabsApi:{onRemoved:listeners(),onUpdated:listeners(),async query(){return [...tabs.values()];},async get(n){if(!tabs.has(n))throw Error('Tab gone');return tabs.get(n);},async create(value){calls.push(['create',value]);const t={id:++id,windowId:1,...value};tabs.set(t.id,t);return t;},async update(n,value){calls.push(['update',n,value]);Object.assign(tabs.get(n),value);return tabs.get(n);},async remove(n){calls.push(['remove',n]);tabs.delete(n);}}};
 }
 test('owned background tabs never activate or silently substitute another workflow',async()=>{
   const fixture=chromeFixture(),chrome={...fixture,tabs:fixture.tabsApi},controller=createBrowserController(chrome);
@@ -96,7 +96,7 @@ test('owned background tabs never activate or silently substitute another workfl
   assert.equal(fixture.tabs.get(1).active,true);
   assert.equal(fixture.tabs.get(Number(tab_id)).url,'https://example.test/next');assert.equal(fixture.calls.some(c=>c[0]==='update'),false);
   await controller.run('tab_close',{tab_id,workflow_id:'a'});assert.equal(fixture.tabs.has(1),true);
-  fixture.tabsApi.query=async()=>[];
+  fixture.windows.getAll=async()=>[];
   const creates=fixture.calls.filter(c=>c[0]==='create').length;
   assert.equal((await controller.run('tab_open',{workflow_id:'a',url:'https://example.test'})).error_code,'browser_window_required');
   assert.equal(fixture.calls.filter(c=>c[0]==='create').length,creates,'A background request created a new window.');
@@ -160,14 +160,14 @@ test('extension startup and installation events create only one native connectio
   const event=()=>({handlers:[],addListener(fn){this.handlers.push(fn);}});
   let resolveLocal,connections=0;
   const fixture=chromeFixture(),ports=[];
-  const fake={...fixture,tabs:fixture.tabsApi,storage:{...fixture.storage,local:{get:()=>new Promise(r=>resolveLocal=r),set:async()=>{}}},runtime:{id:EXTENSION_ID,getManifest:()=>({version:'1.5.0'}),onMessage:event(),onInstalled:event(),onStartup:event(),connectNative(){connections++;const port={onMessage:event(),onDisconnect:event(),postMessage(){},disconnect(){for(const fn of this.onDisconnect.handlers)fn();}};ports.push(port);return port;}},alarms:{onAlarm:event(),create:async()=>{}}};
+  const fake={...fixture,tabs:fixture.tabsApi,storage:{...fixture.storage,local:{get:()=>new Promise(r=>resolveLocal=r),set:async()=>{}}},runtime:{id:EXTENSION_ID,getURL:p=>'chrome-extension://'+EXTENSION_ID+'/'+p,getManifest:()=>({version:'1.5.0'}),onMessage:event(),onInstalled:event(),onStartup:event(),connectNative(){connections++;const port={onMessage:event(),onDisconnect:event(),postMessage(){},disconnect(){for(const fn of this.onDisconnect.handlers)fn();}};ports.push(port);return port;}},alarms:{onAlarm:event(),create:async()=>{}}};
   const old=globalThis.chrome;globalThis.chrome=fake;
   try{
     await import('../assets/browser-extension/worker.mjs?startup-race');for(const handler of fake.runtime.onInstalled.handlers)handler();for(const handler of fake.runtime.onStartup.handlers)handler();resolveLocal({profile_id:'fixture-profile'});await new Promise(r=>setImmediate(r));assert.equal(connections,1);
     for(const fn of ports[0].onMessage.handlers)await fn({type:'shutdown'});
     for(const fn of fake.alarms.onAlarm.handlers)fn({name:'opensky-reconnect'});
     await new Promise(r=>setImmediate(r));assert.equal(connections,1,'Explicit shutdown was undone by reconnect.');
-    await new Promise(resolve=>fake.runtime.onMessage.handlers[0]({action:'connect'},{id:EXTENSION_ID},resolve));
+    await new Promise(resolve=>fake.runtime.onMessage.handlers[0]({action:'connect'},{id:EXTENSION_ID,url:fake.runtime.getURL('status.html')},resolve));
     assert.equal(connections,2,'Explicit Connect should restore the local bridge.');
   }finally{globalThis.chrome=old;}
 });
@@ -192,4 +192,33 @@ test('native-host setup quotes paths and removes only its registered files',asyn
   const planned=removeBrowserHosts(home,{dryRun:true});assert.equal(planned.length,2);await fs.access(setup.manifest);
   removeBrowserHosts(home);await assert.rejects(fs.access(setup.manifest),{code:'ENOENT'});assert.equal(await fs.readFile(unrelated,'utf8'),'unrelated');
   assert.equal(browserHostStatus({runtime:home,home,manifestDir}).native_host_registered,false);
+});
+
+test('background open picks an existing normal window without raising it and honors an explicit window', async()=>{
+  const fixture=chromeFixture();
+  fixture.windows.getLastFocused=async()=>({id:7,type:'popup'});
+  fixture.windows.getAll=async()=>[{id:8,type:'normal',state:'minimized'},{id:9,type:'normal',state:'normal'}];
+  fixture.windows.get=async id=>({id,type:id===7?'popup':'normal'});
+  const controller=createBrowserController({...fixture,tabs:fixture.tabsApi});
+  const opened=await controller.run('tab_open',{workflow_id:'a'});
+  assert.equal(opened.window_id,'9');
+  assert.equal((await controller.run('tab_open',{workflow_id:'a',window_id:'8'})).window_id,'8');
+  assert.equal((await controller.run('tab_open',{workflow_id:'a',window_id:'7'})).error_code,'browser_window_required');
+  assert.ok(fixture.calls.filter(c=>c[0]==='create').every(([,p])=>p.active===false));
+});
+
+test('handoff blocks the workflow until the exact tab is continued, and borrowed close releases', async()=>{
+  const fixture=chromeFixture(),controller=createBrowserController({...fixture,tabs:fixture.tabsApi});
+  const borrowed={tab_id:'1',workflow_id:'a'};
+  assert.equal((await controller.run('tab_claim',borrowed)).ownership,'borrowed');
+  assert.equal((await controller.run('tab_handoff',{...borrowed,message:'Check the fixture'})).handoff_pending,true);
+  assert.equal((await controller.run('tab_navigate',{...borrowed,url:'https://example.test/next'})).error_code,'browser_handoff_pending');
+  assert.equal((await controller.run('tab_close',borrowed)).error_code,'browser_handoff_pending');
+  const pending=await controller.run('handoff_status',{tab_id:'1'});
+  assert.equal(pending.message,'Check the fixture');
+  assert.equal((await controller.run('handoff_continue',{tab_id:'1',handoff_id:'old'})).error_code,'browser_handoff_changed');
+  assert.equal((await controller.run('handoff_continue',{tab_id:'1',handoff_id:pending.handoff_id})).ok,true);
+  assert.equal((await controller.run('tab_close',borrowed)).closed,false);
+  assert.equal(fixture.tabs.has(1),true);
+  assert.equal(fixture.calls.some(c=>c[0]==='update'||c[0]==='remove'),false);
 });

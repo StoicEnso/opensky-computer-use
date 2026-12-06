@@ -12,7 +12,7 @@ opensky_verify() {
   [[ "$actual" == "$expected" ]] || { echo "Checksum failed for $2; nothing will be installed." >&2; return 1; }
 }
 opensky_main() (
-  local version='1.7.0' release_date='2026-10-24'
+  local version='1.8.0' release_date='2026-12-06'
   local prefix="$HOME/.local" app_dir="$HOME/Applications" offline='' claude=1 desktop=1 onboard=1
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -40,12 +40,12 @@ opensky_main() (
   case "$arch" in arm64) ;; x86_64) arch=x64;; *) echo "Unsupported Mac architecture: $arch" >&2; exit 1;; esac
   umask 077
   local temporary
-  temporary=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/2026-10-18-opensky-install-Codex.XXXXXX")
+  temporary=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/opensky-install.XXXXXX")
   trap '/bin/rm -rf "$temporary"' EXIT
   local base="https://github.com/StoicEnso/opensky-computer-use/releases/download/v$version"
   local stem="$release_date-opensky-$version"
-  local sums="$stem-SHA256SUMS-Codex.txt"
-  local runtime_asset="$stem-runtime-Codex.tgz" app_asset="$stem-macos-$arch-Codex.zip"
+  local sums="$stem-SHA256SUMS.txt"
+  local runtime_asset="$stem-runtime.tgz" app_asset="$stem-macos-$arch.zip"
   echo "Installing OpenSky $version and preparing Claude. No administrator password or developer tools are needed for the download/install stage."
   local asset
   for asset in "$sums" "$runtime_asset" "$app_asset"; do

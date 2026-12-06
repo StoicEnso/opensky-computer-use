@@ -19,17 +19,17 @@ export interface BrowserElement {
   element_id: string;
   role: string;
   name: string;
-  tag: string;
+  tag?: string;
   type?: string;
   value?: string;
-  visible: boolean;
-  disabled: boolean;
-  read_only: boolean;
+  visible?: boolean;
+  disabled?: boolean;
+  read_only?: boolean;
   checked?: boolean;
   options?: Array<{value:string;label:string;disabled:boolean;selected:boolean}>;
   accept?: string;
   multiple?: boolean;
-  frame: Rect4D;
+  frame?: Rect4D;
 }
 export interface BrowserResult {
   ok: boolean;
@@ -41,6 +41,16 @@ export interface BrowserResult {
   snapshot_id?: string;
   frame_id?: string;
   elements?: BrowserElement[];
+  kind?: 'full'|'delta';
+  base_snapshot_id?: string;
+  removed_ids?: string[];
+  element_order?: string[];
+  scope?: 'main'|'document';
+  steps?: Array<{index:number;effect:'confirmed'|'unverified'}>;
+  confirmed?: number;
+  handoff_pending?: boolean;
+  ownership?: 'created'|'borrowed';
+  closed?: boolean;
   text?: string;
   title?: string;
   url?: string;
@@ -49,7 +59,7 @@ export interface BrowserResult {
   file_count?: number;
   screenshot?: OpenSkyScreenshotInfo;
   verification_required?: boolean;
-  tabs?: Array<{tab_id:string;window_id:string;url:string;pending_url?:string;title:string;active:boolean;workflow_id?:string;status?:string;control_paused?:boolean}>;
+  tabs?: Array<{tab_id:string;window_id:string;url:string;pending_url?:string;title:string;active:boolean;workflow_id?:string;status?:string;control_paused?:boolean;ownership?:'created'|'borrowed';handoff_pending?:boolean}>;
   frames?: Array<{frame_id:string;parent_id?:string;url:string;name?:string;loader_id?:string}>;
   connected?: boolean;
   paused?: boolean;
@@ -57,13 +67,30 @@ export interface BrowserResult {
 }
 export interface BrowserTargetParams extends BrowserParams {snapshot_id:string;element_id:string;}
 export interface BrowserTabsParams {
-  action?: 'list'|'open'|'claim'|'navigate'|'close'|'release';
+  action?: 'list'|'open'|'claim'|'navigate'|'close'|'release'|'handoff';
   workflow_id?: string;
   profile_id?: string;
   tab_id?: string;
   /** Chrome extension window ID; distinct from native AX window_id. */
   window_id?: string;
   url?: string;
+  message?: string;
+}
+export interface BrowserBatchStep {
+  action:'click'|'fill'|'press_key'|'select_option';
+  target:{name:string;role?:string};
+  expect:{text:string}|{name:string;role?:string;value?:string;checked?:boolean};
+  value?:string;
+  key?:string;
+}
+export interface CuaWindowRequest {
+  action?:'status'|'observe'|'click';
+  app?:string; window_id?:number; capture?:string; x?:number; y?:number;
+}
+export interface CuaWindowResult extends Omit<BrowserResult,'window_id'> {
+  window_id?:number;
+  backend?:'cua'; capture?:string; effect?:string; focus_unchanged_at_return?:boolean;
+  configured?:boolean; allowed_apps?:string[];
 }
 export interface InteractionModeResult {
   desktop_override?: boolean;
@@ -424,7 +451,9 @@ export declare function callDaemon<T = OpenSkyActionResult>(
 export interface OpenSkyComputerUse {
   browser_status(): Promise<BrowserResult>;
   browser_tabs(params?: BrowserTabsParams): Promise<BrowserResult>;
-  browser_snapshot(params: BrowserParams & {limit?:number}): Promise<BrowserResult>;
+  browser_snapshot(params: BrowserParams & {limit?:number;format?:'full'|'compact';scope?:'main'|'document';since?:string}): Promise<BrowserResult>;
+  browser_batch(params: BrowserParams & {steps:BrowserBatchStep[]}): Promise<BrowserResult>;
+  cua_window(params?: CuaWindowRequest): Promise<CuaWindowResult>;
   browser_frames(params: BrowserParams): Promise<BrowserResult>;
   browser_click(params: BrowserTargetParams): Promise<BrowserResult>;
   browser_fill(params: BrowserTargetParams & {value:string}): Promise<BrowserResult>;

@@ -1,4 +1,6 @@
 import {snapshotPage,resolvePageElement,animatePagePointer} from './page.mjs';
+import {snapshotDelta,snapshotView} from './snapshots.mjs';
+import {runBatch,validateBatch} from './batch.mjs';
 
 export class BrowserControlError extends Error {constructor(code,message){super(message);this.code=code;}}
 const fail=(code,message)=>{throw new BrowserControlError(code,message);};
@@ -9,12 +11,12 @@ const urlValue=value=>{try{if(typeof value!=='string'||value.length>32768)throw 
 export function createBrowserController(chrome,{canAct=()=>true}={}) {
   const owners=new Map(),attached=new Map(),snapshots=new Map(),queues=new Map(),expectedDetach=new Set(),choosers=new Map();let generation=0,persist=Promise.resolve();
   const ready=chrome.storage.session.get('opensky_owners').then(value=>{for(const[id,owner]of Object.entries(value.opensky_owners??{}))owners.set(Number(id),owner);});
-  const save=()=>{persist=persist.then(()=>chrome.storage.session.set({opensky_owners:Object.fromEntries(owners)}));return persist;};
+  const save=()=>{persist=persist.catch(()=>{}).then(()=>chrome.storage.session.set({opensky_owners:Object.fromEntries(owners)}));return persist;};
   const debug=(tabId,sessionId)=>sessionId?{tabId,sessionId}:{tabId};
   const send=(tabId,method,params={},sessionId)=>chrome.debugger.sendCommand(debug(tabId,sessionId),method,params);
   const invalidate=tabId=>{for(const[key,value]of snapshots)if(value.tabId===tabId)snapshots.delete(key);};
   const check=expected=>{if(expected!==generation||!canAct())fail('cancelled','OpenSky browser control stopped or the queued turn was cancelled.');};
-  const owned=(tabId,params)=>{const id=workflow(params.workflow_id),owner=owners.get(tabId);if(!owner||owner.workflow_id!==id)fail('tab_not_owned','Claim this exact task tab first; another workflow\'s tabs are never substituted.');if(owner.revoked)fail('tab_control_paused','Control was detached by Chrome or its user. Resume this tab from the OpenSky extension before reattaching.');return owner;};
+  const owned=(tabId,params,{cleanup=false}={})=>{const id=workflow(params.workflow_id),owner=owners.get(tabId);if(!owner||owner.workflow_id!==id)fail('tab_not_owned','Claim this exact task tab first; another workflow\'s tabs are never substituted.');if(!cleanup&&owner.handoff)fail('browser_handoff_pending','OpenSky is waiting on the owner in this same tab. Continue from the extension popup.');if(!cleanup&&owner.revoked)fail('tab_control_paused','Control was detached by Chrome or its user. Resume this tab from the OpenSky extension before reattaching.');return owner;};
   chrome.tabs.onRemoved.addListener(tabId=>{owners.delete(tabId);attached.delete(tabId);invalidate(tabId);void save();});
   chrome.tabs.onUpdated.addListener((tabId,changes)=>{if(changes.url||changes.status==='loading')invalidate(tabId);});
   chrome.debugger.onDetach.addListener((source,reason)=>{attached.delete(source.tabId);invalidate(source.tabId);if(expectedDetach.delete(source.tabId))return;const owner=owners.get(source.tabId);if(owner&&reason!=='target_closed'){owner.revoked=true;void save();}});
@@ -30,6 +32,7 @@ export function createBrowserController(chrome,{canAct=()=>true}={}) {
   });
   async function attach(tabId) {
     if(attached.has(tabId))return;
+    if(owners.get(tabId)?.handoff)fail('browser_handoff_pending','The owner has this tab.');
     try{await chrome.debugger.attach({tabId},'1.3');}
     catch(error){fail('debugger_unavailable','Chrome did not attach OpenSky: '+error.message+'. No other debugger was detached.');}
     const state={sessions:new Set()};attached.set(tabId,state);
@@ -55,11 +58,22 @@ export function createBrowserController(chrome,{canAct=()=>true}={}) {
     return byValue?result.result.value:result.result;
   }
   async function snapshot(tabId,params) {
+    const format=params.format??'full',scope=params.scope??'document',limit=params.limit??400;
+    if(!['full','compact'].includes(format)||!['main','document'].includes(scope)||!Number.isInteger(limit)||limit<1||limit>800)
+      fail('invalid_snapshot_options','Use full or compact, main or document, and a limit of 1–800.');
     const ctx=await context(tabId,params.frame_id),token=crypto.randomUUID();
-    const value=await evaluate(tabId,ctx,`(${snapshotPage})(${JSON.stringify(token)},${Math.min(800,Math.max(1,params.limit??400))})`);
+    const value=await evaluate(tabId,ctx,`(${snapshotPage})(${JSON.stringify(token)},${limit},${JSON.stringify(scope)})`);
+    const view=snapshotView(value,format);
+    const base=snapshots.get(params.since);
+    const canDiff=base?.tabId===tabId&&base.ctx.frame_id===ctx.frame_id&&base.ctx.loader_id===ctx.loader_id
+      &&base.ctx.contextId===ctx.contextId&&base.ctx.sessionId===ctx.sessionId
+      &&base.format===format&&base.scope===scope&&base.limit===limit&&base.view.scope===view.scope
+      &&Date.now()-base.createdAt<=60000;
     for(const[key,s]of snapshots)if(s.tabId===tabId&&s.ctx.frame_id===ctx.frame_id)snapshots.delete(key);
-    snapshots.set(token,{tabId,ctx,createdAt:Date.now()});
-    return {ok:true,tab_id:String(tabId),frame_id:ctx.frame_id,snapshot_id:token,...value};
+    snapshots.set(token,{tabId,ctx,createdAt:Date.now(),view,format,scope,limit});
+    const binding={ok:true,tab_id:String(tabId),frame_id:ctx.frame_id,snapshot_id:token};
+    if(canDiff)return {...snapshotDelta(base.view,view),...binding,kind:'delta',base_snapshot_id:params.since};
+    return {...view,...binding,kind:'full'};
   }
   async function target(tabId,params) {
     const state=snapshots.get(params.snapshot_id);
@@ -143,24 +157,98 @@ export function createBrowserController(chrome,{canAct=()=>true}={}) {
     return {ok:true,tab_id:String(tabId),files,file_count:files.length,verification_required:true};
     }finally{clearTimeout(timer);choosers.delete(tabId);for(const id of sessions)await send(tabId,'Page.setInterceptFileChooserDialog',{enabled:false},id).catch(()=>{});}
   }
+  async function handoffBadge(tabId, pending) {
+    if(chrome.action?.setBadgeText) await chrome.action.setBadgeText({tabId,text:pending?'WAIT':''}).catch(()=>{});
+  }
+
+  async function detach(tabId) {
+    if(attached.has(tabId)){
+      expectedDetach.add(tabId);
+      try{await chrome.debugger.detach({tabId});}
+      catch(error){expectedDetach.delete(tabId);throw error;}
+      finally{attached.delete(tabId);invalidate(tabId);}
+    }
+    invalidate(tabId);
+  }
+
+  async function chooseWindow(windowId) {
+    if(windowId!==undefined){
+      const window=await chrome.windows.get(tabNumber(windowId)).catch(()=>null);
+      if(window?.type==='normal')return window.id;
+    } else {
+      const recent=await chrome.windows.getLastFocused({windowTypes:['normal']}).catch(()=>null);
+      if(recent?.type==='normal'&&recent.state!=='minimized')return recent.id;
+      const normal=await chrome.windows.getAll({windowTypes:['normal']});
+      const open=normal.filter(window=>window.type==='normal'&&window.state!=='minimized');
+      if(open.length)return (open.find(window=>window.focused)??open[0]).id;
+      if(recent?.type==='normal')return recent.id;
+      const minimized=normal.find(window=>window.type==='normal');
+      if(minimized)return minimized.id;
+    }
+    fail('browser_window_required','Choose an existing normal Chrome window. OpenSky does not create or raise a window for background work.');
+  }
+
   async function perform(method,params,turn) {
-    if(method==='tabs_list')return {ok:true,tabs:(await chrome.tabs.query({})).map(t=>({tab_id:String(t.id),window_id:String(t.windowId),url:t.url,pending_url:t.pendingUrl,title:t.title,active:t.active,status:t.status,workflow_id:owners.get(t.id)?.workflow_id,control_paused:!!owners.get(t.id)?.revoked}))};
+    if(method==='tabs_list')return {ok:true,tabs:(await chrome.tabs.query({})).map(t=>({tab_id:String(t.id),window_id:String(t.windowId),url:t.url,pending_url:t.pendingUrl,title:t.title,active:t.active,status:t.status,workflow_id:owners.get(t.id)?.workflow_id,ownership:owners.get(t.id)?.origin??(owners.has(t.id)?'borrowed':undefined),handoff_pending:!!owners.get(t.id)?.handoff,control_paused:!!owners.get(t.id)?.revoked}))};
     if(method==='status')return {ok:true,owned_tabs:owners.size,attached_tabs:attached.size};
     if(method==='tab_open'){
       workflow(params.workflow_id);const url=urlValue(params.url??'about:blank');check(turn);
-      const windows=await chrome.tabs.query({windowType:'normal',...(params.window_id?{windowId:tabNumber(params.window_id)}:{lastFocusedWindow:true})});
-      if(!windows.length)fail('browser_window_required','Use an existing normal Chrome window (window_id from browser_tabs). OpenSky will not create or activate a new window for background work.');
-      check(turn);
-      const t=await chrome.tabs.create({url:'about:blank',active:false,windowId:windows[0].windowId});owners.set(t.id,{workflow_id:params.workflow_id});await save();
+      const windowId=await chooseWindow(params.window_id);check(turn);
+      const t=await chrome.tabs.create({url:'about:blank',active:false,windowId});
+      owners.set(t.id,{workflow_id:params.workflow_id,origin:'created'});await save();
       try{await attach(t.id);check(turn);const result=await send(t.id,'Page.navigate',{url});if(result.errorText)fail('navigation_failed',result.errorText);return{ok:true,tab_id:String(t.id),window_id:String(t.windowId),active:t.active,navigation_requested:true};}
       catch(error){return{ok:false,tab_id:String(t.id),window_id:String(t.windowId),error_code:error.code??'navigation_failed',error:error.message,outcome:'The inactive task tab exists. Inspect it before creating another tab or retrying navigation.'};}
     }
     const tabId=tabNumber(params.tab_id);
-    if(method==='tab_claim'){const id=workflow(params.workflow_id),existing=owners.get(tabId);if(existing&&existing.workflow_id!==id)fail('tab_owned_by_other_workflow','This tab belongs to another workflow.');if(existing?.revoked)fail('tab_control_paused','Resume the tab from the OpenSky extension.');await chrome.tabs.get(tabId);owners.set(tabId,{workflow_id:id});await save();return{ok:true,tab_id:String(tabId),workflow_id:id};}
-    owned(tabId,params);
+    if(method==='handoff_status'||method==='handoff_continue'||method==='handoff_take_back'){
+      const owner=owners.get(tabId);
+      if(!owner?.handoff)return {ok:true,pending:false};
+      if(method==='handoff_status')return {ok:true,pending:true,message:owner.handoff.message,handoff_id:owner.handoff.id};
+      if(owner.handoff.id!==params.handoff_id)fail('browser_handoff_changed','The handoff changed. Reopen the popup before continuing.');
+      if(method==='handoff_continue') {
+        check(turn); owner.handoff=null; owner.revoked=false; invalidate(tabId);
+      } else {
+        await detach(tabId); owners.delete(tabId);
+      }
+      await save();await handoffBadge(tabId,false);
+      return {ok:true,pending:false};
+    }
+    if(method==='tab_claim'){
+      check(turn);
+      const id=workflow(params.workflow_id),existing=owners.get(tabId);
+      if(existing&&existing.workflow_id!==id)fail('tab_owned_by_other_workflow','This tab belongs to another workflow.');
+      if(existing)owned(tabId,params);
+      await chrome.tabs.get(tabId);check(turn);
+      if(!existing)owners.set(tabId,{workflow_id:id,origin:'borrowed'});
+      await save();
+      return {ok:true,tab_id:String(tabId),workflow_id:id,ownership:existing?.origin??'borrowed'};
+    }
+    const cleanup=['tab_release','tab_close'].includes(method);
+    const owner=owned(tabId,params,{cleanup});
     if(!['snapshot','frames','screenshot'].includes(method))check(turn);
-    if(method==='tab_release'||method==='tab_close'){
-      if(attached.has(tabId)){expectedDetach.add(tabId);await chrome.debugger.detach({tabId}).catch(()=>{});}attached.delete(tabId);owners.delete(tabId);invalidate(tabId);await save();if(method==='tab_close')await chrome.tabs.remove(tabId);return{ok:true,tab_id:String(tabId),released:true,closed:method==='tab_close'};
+    if(cleanup){
+      if(method==='tab_close'&&owner.handoff)fail('browser_handoff_pending','The owner has this tab. Release it or wait for Continue.');
+      const close=method==='tab_close'&&owner.origin==='created';
+      await detach(tabId);check(turn);
+      if(close)await chrome.tabs.remove(tabId);
+      owners.delete(tabId);await save();
+      if(!close)await handoffBadge(tabId,false);
+      return {ok:true,tab_id:String(tabId),released:true,closed:close,ownership:owner.origin??'borrowed'};
+    }
+    if(method==='tab_handoff'){
+      if(typeof params.message!=='string'||!params.message.trim()||params.message.length>300)fail('invalid_handoff','Provide a short handoff message of up to 300 characters.');
+      await detach(tabId);check(turn);
+      owner.handoff={id:crypto.randomUUID(),message:params.message.trim()};await save();await handoffBadge(tabId,true);
+      return {ok:true,tab_id:String(tabId),handoff_pending:true,next_step:'Open this same tab and choose Continue in the OpenSky Browser popup once ready.'};
+    }
+    if(method==='batch'){
+      if(!validateBatch(params.steps))fail('invalid_browser_batch','Use 1–6 typed actions with exact targets and an expected page change for each.');
+      const context={tab_id:String(tabId),workflow_id:params.workflow_id,frame_id:params.frame_id};
+      return runBatch({
+        steps:params.steps,check:()=>{check(turn);owned(tabId,context);},
+        observe:()=>snapshot(tabId,{...context,limit:800}),
+        act:(step,snapshot_id,element_id)=>perform(step.action,{...context,snapshot_id,element_id,value:step.value,key:step.key},turn)
+      });
     }
     if(method==='tab_navigate'){const url=urlValue(params.url);await attach(tabId);check(turn);invalidate(tabId);const result=await send(tabId,'Page.navigate',{url});if(result.errorText)fail('navigation_failed',result.errorText);return{ok:true,tab_id:String(tabId),navigation_requested:true};}
     if(method==='snapshot')return snapshot(tabId,params);

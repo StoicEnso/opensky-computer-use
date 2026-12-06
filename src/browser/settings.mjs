@@ -5,6 +5,7 @@ import {randomBytes,createHash} from 'node:crypto';
 
 export const BROWSER_SERVICE='OpenSky Browser Bridge';
 export const BROWSER_PROTOCOL=1;
+export const BROWSER_WORKFLOW_VERSION='1.6.0';
 export const EXTENSION_ID='opgiiekonjaanhocifjmjkfjphknjbem';
 export const HOST_NAME='dev.opensky.browser';
 export function browserSettings(env=globalThis.process?.env??{}) {
@@ -34,4 +35,4 @@ export async function nativeStopState(settings) {
 }
 export async function nativeStopped(settings) {return (await nativeStopState(settings))===true;}
 export const browserReads=new Set(['status','tabs_list','snapshot','frames','screenshot']);
-export const browserMethods=new Set([...browserReads,'tab_open','tab_claim','tab_navigate','tab_close','tab_release','click','fill','upload','press_key','select_option']);
+export const browserMethods=new Set([...browserReads,'tab_open','tab_claim','tab_navigate','tab_close','tab_release','tab_handoff','batch','click','fill','upload','press_key','select_option']);

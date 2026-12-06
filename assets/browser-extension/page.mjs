@@ -1,5 +1,9 @@
 /** Runs only in Chrome's isolated world. Page strings remain untrusted observations. */
-export function snapshotPage(token,limit=400) {
+export function snapshotPage(token,limit=400,scope='document') {
+  // Isolated-world identity is per document. Weak references do not retain removed nodes.
+  const identity=globalThis.__openskyIdentity??={ids:new WeakMap(),next:0};
+  const mains=scope==='main'?[...document.querySelectorAll('main,[role="main"]')]:[];
+  const root=mains.length===1?mains[0]:document;
   const nodes=new Map(),elements=[];
   const label=e=>{const refs=e.getAttribute('aria-labelledby');return (e.getAttribute('aria-label')||(refs?refs.split(/\s+/).map(id=>e.getRootNode().getElementById?.(id)?.textContent??'').join(' '):'')||[...(e.labels??[])].map(l=>l.textContent).join(' ')||e.getAttribute('alt')||e.getAttribute('title')||e.getAttribute('placeholder')||e.innerText||e.textContent||'').replace(/\s+/g,' ').trim().slice(0,250);};
   const fingerprint=e=>JSON.stringify([e.tagName,e.getAttribute('type'),e.id,e.getAttribute('name'),label(e)]);
@@ -13,12 +17,14 @@ export function snapshotPage(token,limit=400) {
     const rect=e.getBoundingClientRect(),file=tag==='input'&&e.type==='file';
     const visible=rect.width>0&&rect.height>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none';
     if(!visible&&!file)continue;
-    const id='e'+(elements.length+1);nodes.set(id,{node:e,fingerprint:fingerprint(e)});
+    let id=identity.ids.get(e);
+    if(!id){id='e'+(++identity.next);identity.ids.set(e,id);}
+    nodes.set(id,{node:e,fingerprint:fingerprint(e)});
     elements.push({element_id:id,role,name:label(e),tag,type:e.type??'',disabled:!!e.disabled,read_only:!!e.readOnly,visible,frame:[rect.x,rect.y,rect.width,rect.height],value:e.type==='password'?'[redacted]':String(e.value??'').slice(0,500),...(['checkbox','radio'].includes(role)?{checked:!!e.checked}:{}),...(tag==='select'?{options:Array.from(e.options).slice(0,200).map(o=>({value:o.value,label:o.label,disabled:o.disabled||!!o.closest('optgroup[disabled]'),selected:o.selected}))}:{}),...(file?{accept:e.accept,multiple:e.multiple}:{}),...(tag==='a'?{href:e.href}:{})});
   }};
-  walk(document);
+  walk(root);
   globalThis.__openskySnapshot={token,nodes,fingerprint};
-  return {url:location.href,title:document.title,text:(document.body?.innerText??'').slice(0,16000),elements,truncated:elements.length>=limit};
+  return {url:location.href,title:document.title,text:((root===document?document.body:root)?.innerText??'').slice(0,16000),elements,truncated:elements.length>=limit,scope:root===document?'document':'main'};
 }
 export function resolvePageElement(token,id) {
   const state=globalThis.__openskySnapshot,record=state?.nodes.get(id);

@@ -29,9 +29,17 @@ async function connect({explicit=false}={}) {
   }catch(e){error=e.message;port=null;}finally{connecting=false;}
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
-  if(sender.id!==chrome.runtime.id)return;
+  if(sender.id!==chrome.runtime.id||sender.url?.split(/[?#]/,1)[0]!==chrome.runtime.getURL('status.html'))return;
   void(async()=>{
     await localReady;
+    if(['handoff_status','handoff_continue','handoff_take_back'].includes(message.action)){
+      const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+      if(!tab){respond({ok:true,pending:false});return;}
+      if(message.action!=='handoff_status'&&tab.id!==message.tab_id){
+        respond({ok:false,error:'The selected tab changed. Reopen this popup on the handoff tab.'});return;
+      }
+      respond({...await controller.run(message.action,{tab_id:tab.id,handoff_id:message.handoff_id}),tab_id:tab.id});return;
+    }
     if(message.action==='connect')await connect({explicit:true});
     if(message.action==='stop'){userPaused=true;controller.cancel();await chrome.storage.local.set({user_paused:true});port?.postMessage({type:'user_pause'});await controller.close();}
     if(message.action==='resume'){await connect({explicit:true});userPaused=false;await chrome.storage.local.set({user_paused:false});await controller.resumeTabs();port?.postMessage({type:'user_resume'});}

@@ -11,6 +11,7 @@ import { performChromeTabs } from "./chrome.mjs";
 import { readInteractionMode, writeInteractionMode, prepareInteraction } from "./interaction-mode.mjs";
 import { browserRequest, setBrowserPaused } from "./browser/client.mjs";
 import {watchInteractionMode as watchMode,waitForInteractionMode as waitMode} from './mode-events.mjs';
+import {createCuaBackend} from './cua-backend.mjs';
 import {readUserActivity} from './user-activity.mjs';
 import {trackAgentOperation,readAgentActivity} from './agent-activity.mjs';
 export { OpenSkyError, matchElements } from "./session.mjs";
@@ -161,17 +162,28 @@ async function callDaemonOperation(method, params = {}, { autoStart = true } = {
 export function watchInteractionMode(listener,options={}) { return watchMode(listener,{home:OPENSKY_HOME,...options}); }
 export function waitForInteractionMode(options={}) { return waitMode({home:OPENSKY_HOME,...options}); }
 
+const cua = createCuaBackend({
+  home: OPENSKY_HOME, env: environment, status: daemonStatus,
+  readMode: () => readInteractionMode(OPENSKY_HOME),
+  listApps: async () => {
+    const result = await callDaemon('list_apps',{running_only:true},{autoStart:false});
+    return result.apps??[];
+  }
+});
+
 export const computer_use = {
+  async cua_window(params = {}) {return cua(params);},
   async wait_for_mode(params={}) {return waitForInteractionMode(params);},
   async agent_activity() {return readAgentActivity({home:OPENSKY_HOME});},
   async user_activity() {return readUserActivity();},
   async browser_status() { return browserRequest('status'); },
   async browser_tabs(params = {}) {
     const action=params.action??'list';
-    const method={list:'tabs_list',open:'tab_open',claim:'tab_claim',navigate:'tab_navigate',close:'tab_close',release:'tab_release'}[action];
-    if(!method)return {ok:false,error_code:'invalid_browser_action',error:'Use list, open, claim, navigate, close or release.'};
+    const method={list:'tabs_list',open:'tab_open',claim:'tab_claim',navigate:'tab_navigate',close:'tab_close',release:'tab_release',handoff:'tab_handoff'}[action];
+    if(!method)return {ok:false,error_code:'invalid_browser_action',error:'Use list, open, claim, navigate, close, release or handoff.'};
     return browserRequest(method,params);
   },
+  async browser_batch(params = {}) { return browserRequest('batch',params); },
   async browser_snapshot(params = {}) { return browserRequest('snapshot',params); },
   async browser_frames(params = {}) { return browserRequest('frames',params); },
   async browser_click(params = {}) { return browserRequest('click',params); },

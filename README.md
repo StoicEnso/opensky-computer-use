@@ -14,7 +14,7 @@ Paste this into Terminal on **macOS 14+** (Apple silicon or Intel):
 curl -fsSL https://raw.githubusercontent.com/StoicEnso/opensky-computer-use/main/bootstrap.sh | bash
 ```
 
-One command installs OpenSky, sets up Claude Code and Claude Desktop if needed, and guides the one-time Mac permissions. **No Homebrew, Git, Xcode or sudo needed.** Already have Claude? Your apps and settings are reused. Currently installs the tested **1.7.0 stable release**.
+One command installs OpenSky, sets up Claude Code and Claude Desktop if needed, and guides the one-time Mac permissions. **No Homebrew, Git, Xcode or sudo needed.** Already have Claude? Your apps and settings are reused. Currently installs the tested **1.8.0 stable release**.
 
 Stay at your Mac for the one-time permissions, Claude sign-in and connection review.
 
@@ -287,6 +287,39 @@ The local setup page distinguishes host registration from a verified Chrome conn
 The page pointer animates inside the task tab. It never moves your physical pointer. Existing task authorization carries across frames and tools; OpenSky adds no per-click question. The extension popup can Pause/Resume; `opensky stop` pauses browser work, and `opensky web shutdown` closes the local bridge. Native emergency pause is checked before mutations and polled during in-flight requests. Stop cannot undo delivered input.
 
 Protected Chrome pages, native dialogs, closed shadow roots, canvases and some site-specific activation requirements remain outside the verified page workflow. Root and child-frame clicks use trusted tab-scoped input after verifying the observed control at the input point. Clicks and keys temporarily emulate focus in that renderer without selecting the tab; page focus handlers can run. A site may itself open UI. In 1.5.2, independent inactive tabs, trusted Enter and root/embedded uploads also passed in the owner's existing Chrome profile, with file bytes verified at a local server. See [the owner-profile verification](artifacts/2026-10-17-opensky-owner-browser-results-Codex.json).
+
+### Safer tab ownership and shorter page reads
+
+OpenSky 1.8.0 uses an eligible existing Chrome window when the most recently focused window is unavailable or unsuitable. Use its exact Chrome window ID when placement matters. New tabs open inactive. An agent can close a tab OpenSky created. Closing a borrowed or older tab with uncertain provenance releases control and leaves the tab open.
+
+For a step you need to perform, the agent can use `browser_tabs({action:'handoff',tab_id,workflow_id,message})`. The tab stays where it is. Open that tab and use **Continue** in the OpenSky Browser popup to give that workflow control again, or **Take back** to end its ownership. Reinspect after Continue. Handoff detaches the debugger and blocks actions on that tab while the owner has it. Keep handoff messages brief and free of account details.
+
+```js
+const options = {...task, format:'compact', scope:'main'};
+const first = await computer_use.browser_snapshot(options);
+const update = await computer_use.browser_snapshot({...options, since:first.snapshot_id});
+```
+
+Compact snapshots return fewer fields and less text. Main scope uses a single main landmark when available. A delta returns new and changed controls plus `removed_ids` and `element_order` when the order changes. Use the latest snapshot ID for all actions. OpenSky returns a full snapshot when the previous view cannot be reused.
+
+Use `browser_batch` for up to six known steps in one tab and frame. Each step needs an exact accessible name and an expected change such as a field value, checked state or newly visible text. The batch stops at ambiguity or an unverified effect and reports which steps were confirmed. Reinspect before continuing. Use individual actions for uploads and navigation.
+
+Existing Chrome users can reload OpenSky Browser from its popup at a quiet checkpoint to load **1.6.0**, then run `opensky web restart` if the local broker predates the release. Connect from the popup if Chrome has not yet reconnected. Reconnect existing MCP clients to refresh their tool lists. Native 1.4.5 is the same build and keeps its current macOS permissions.
+
+### Optional Cua Driver preview
+
+`cua_window` (CLI `opensky cua`) provides a single window-relative background left click when Accessibility cannot reach a control. It is separate from OpenSky’s usual input routing. It uses a one-use capture, an exact running window ID, and an explicitly opted-in app bundle ID. The app must be in the background. Read back the result before continuing. Some apps can change focus in response to a click.
+
+Install and configure [Cua Driver](https://cua.ai/docs/cua-driver/quickstart) separately with its normal macOS Accessibility and Screen Recording grants. Use a local owner-only daemon socket and a dedicated Cua configuration. Set `DO_NOT_TRACK=1` on that daemon if you want to disable Cua’s own telemetry. Set these variables for the OpenSky client:
+
+```sh
+export OPENSKY_CUA_DRIVER=/absolute/path/to/cua-driver
+export OPENSKY_CUA_SOCKET=/absolute/path/to/private/driver.sock
+export OPENSKY_CUA_APPS=com.example.app
+opensky cua status
+```
+
+Get the exact window ID from `opensky apps --running --json`, call `opensky cua observe '{"app":"com.example.app","window_id":123}'`, then pass its `capture` with the same app and window ID and the observed `x` and `y` in screenshot pixels to `opensky cua click`. The capture expires after 30 seconds. OpenSky checks its own Stop state before sending the click. The separate Cua daemon owns any click it has already accepted. The 1.8.0 preview was checked with Cua Driver 0.73.1 and an isolated test daemon. Live permissions and per-app delivery need verification on each setup.
 
 ## Window-attached pointers
 

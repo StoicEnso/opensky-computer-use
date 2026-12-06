@@ -1,6 +1,6 @@
 # OpenSky data handling
 
-Updated 24 October 2026 for runtime 1.7.0 / native API 1.3.0 and UI build 1.4.5.
+Updated 6 December 2026 for runtime 1.8.0 / native API 1.3.0 and UI build 1.4.5.
 
 Cooperation notifications contain mode, availability, reason and scheduling guidance only. They do not contain input contents, page data or target names. Connected MCP clients may display or retain these notifications under their own settings.
 
@@ -37,3 +37,7 @@ For the control access boundary, see [the security model](SECURITY.md).
 The shared cooperation file may record the writing process and parent process IDs, alongside its existing update time, to help diagnose mode changes from overlapping local clients. These are local diagnostic metadata; no keystrokes or pointer coordinates are added.
 
 The menu-bar mode indicator passively reads the existing local cooperation preference and aggregate activity record. Its cloud expression shows effective behavior and pause; the panel explains temporary turns without collecting event contents, starting a new monitor, or reading other apps. Client-statistics polling still stops when the panel closes.
+
+Browser handoff messages stay in Chrome’s local extension session state and are shown in the popup for the matching tab. Keep them free of passwords and other sensitive details. Snapshot deltas use recent observations in the extension and expire with the current tab/frame snapshot.
+
+The optional Cua Driver preview delegates one window capture or background click to a separately configured local daemon. OpenSky keeps preview images in its private runtime folder and prunes expired images during later captures. Cua has its own privacy settings and telemetry controls. [Cua telemetry documentation](https://cua.ai/docs/cua-sdk/concepts/telemetry)
