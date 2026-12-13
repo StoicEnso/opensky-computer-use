@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {randomBytes} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import path from 'node:path';
@@ -13,7 +13,11 @@ import {installBrowserHost,browserHostStatus} from './browser-install.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const execute=promisify(execFile);
-export function createOnboardingServer({status=daemonStatus,computer=computer_use,start=ensureDaemonRunning,open=(url)=>execute('/usr/bin/open',[url]),config=configSnippet,demo=async()=>{const {runControlDemo}=await import('./control-demo.mjs');return runControlDemo({quick:true});},chromeEnabled=()=>chromeAutomationEnabled(OPENSKY_HOME),browserStatus=browserBridgeStatus,browserInstall=()=>installBrowserHost({runtime:root,home:OPENSKY_HOME}),browserInstallStatus=()=>browserHostStatus({runtime:root,home:OPENSKY_HOME}),revealFolder=(folder)=>execute('/usr/bin/open',['-R',folder])}={}) {
+export function createOnboardingServer({
+  managed=existsSync(path.join(root,'.opensky-install.json')),
+  connect=async()=>{const {connectAgents}=await import('../src/connect-agents.mjs');return connectAgents({runtime:root,openDesktop:false});},
+  verify=async()=>{const {verifyLauncher}=await import('./verify-launcher.mjs');return verifyLauncher(root);},
+  status=daemonStatus,computer=computer_use,start=ensureDaemonRunning,open=(url)=>execute('/usr/bin/open',[url]),config=configSnippet,demo=async()=>{const {runControlDemo}=await import('./control-demo.mjs');return runControlDemo({quick:true});},chromeEnabled=()=>chromeAutomationEnabled(OPENSKY_HOME),browserStatus=browserBridgeStatus,browserInstall=()=>installBrowserHost({runtime:root,home:OPENSKY_HOME}),browserInstallStatus=()=>browserHostStatus({runtime:root,home:OPENSKY_HOME}),revealFolder=(folder)=>execute('/usr/bin/open',['-R',folder])}={}) {
   const key=randomBytes(24).toString('hex');
   let origin;
   const base=`/setup/${key}`;
@@ -32,11 +36,20 @@ export function createOnboardingServer({status=daemonStatus,computer=computer_us
       if(req.method==='GET'&&route==='/state') {
         const [current,browser]=await Promise.all([status(),browserStatus()]);
         const registered=browserInstallStatus().native_host_registered===true,connected=browser.connected===true,paused=!!browser.paused||!!current.stopped;
-        return send(200,{ok:true,running:!!current.running,stopped:!!current.stopped,accessibility:!!current.axTrusted,screenRecording:!!current.screenRecordingTrusted,eventPosting:!!current.eventPostingTrusted,chromeEnabled:chromeEnabled(),browserConnected:connected,browserHostRegistered:registered,browserPaused:paused,browserConnectionState:connected?(paused?'paused':'connected'):(registered?'waiting':'unregistered'),browserFolderRevealAvailable:true,browserExtensionPath:path.join(root,'assets/browser-extension'),configs:Object.fromEntries(['codex','claude','cursor','antigravity'].map(c=>[c,config(c)]))});
+        return send(200,{ok:true,managed,running:!!current.running,stopped:!!current.stopped,accessibility:!!current.axTrusted,screenRecording:!!current.screenRecordingTrusted,eventPosting:!!current.eventPostingTrusted,chromeEnabled:chromeEnabled(),browserConnected:connected,browserHostRegistered:registered,browserPaused:paused,browserConnectionState:connected?(paused?'paused':'connected'):(registered?'waiting':'unregistered'),browserFolderRevealAvailable:true,browserExtensionPath:path.join(root,'assets/browser-extension'),configs:Object.fromEntries(['codex','claude','cursor','antigravity'].map(c=>[c,config(c)]))});
       }
       if(req.method!=='POST'||route!=='/action'||req.headers.origin!==origin||req.headers['content-type']!=='application/json') return send(403,{ok:false,error:'Use the local setup controls.'});
       let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>2048)return send(413,{ok:false,error:'Request too large.'});}
       const {action}=JSON.parse(body);
+      if(managed&&action==='verify'){
+        const {count,version}=await verify();
+        return send(200,{ok:true,message:'OpenSky '+version+' replied with '+count+' tools. The local MCP server is ready.'});
+      }
+      if(managed&&action==='connect-agents'){
+        const {clients}=await connect();
+        return send(200,{ok:true,clients:clients.map(({name,status})=>({name,status})),
+          message:clients.length?'Review the results. Start a new session in any agent you just added.':'No supported clients found. Use the manual configuration below.'});
+      }
       if(action==='start'){await start();return send(200,{ok:true,message:'OpenSky started. Refreshing readiness…'});}
       if(action==='accessibility'||action==='screen'||action==='events'){
         await start();

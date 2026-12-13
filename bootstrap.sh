@@ -12,10 +12,13 @@ opensky_verify() {
   [[ "$actual" == "$expected" ]] || { echo "Checksum failed for $2; nothing will be installed." >&2; return 1; }
 }
 opensky_main() (
-  local version='1.9.0' release_date='2026-12-13'
-  local prefix="$HOME/.local" app_dir="$HOME/Applications" offline='' claude=1 desktop=1 onboard=1
+  local version='1.9.1' release_date='2026-12-13'
+  local prefix="$HOME/.local" app_dir="$HOME/Applications" offline='' claude=auto desktop=1 onboard=1 connect=1 chrome=1
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --with-claude|--claude) claude=1; shift;;
+      --no-chrome) chrome=0; shift;;
+      --no-connect) connect=0; shift;;
       --no-claude) claude=0; desktop=0; shift;;
       --no-desktop) desktop=0; shift;;
       --no-onboard) onboard=0; shift;;
@@ -23,7 +26,8 @@ opensky_main() (
         [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a path" >&2; exit 1; }
         case "$1" in --prefix) prefix="$2";; --app-dir) app_dir="$2";; --from) offline="$2";; esac; shift 2;;
       --help|-h)
-        echo 'OpenSky + Claude: bash bootstrap.sh [--no-desktop] [--no-claude] [--no-onboard] [--prefix PATH] [--app-dir PATH] [--from RELEASE_FOLDER]'
+        echo 'OpenSky for your installed agents: bash bootstrap.sh [--no-desktop] [--no-claude] [--no-chrome] [--no-connect] [--no-onboard] [--prefix PATH] [--app-dir PATH] [--from RELEASE_FOLDER]'
+        echo 'OpenSky + Claude on a new Mac: add --with-claude. Default setup only connects installed clients.'
         echo 'Installs in your home folder. One-time macOS consent, Claude sign-in and Desktop extension review remain visible.'; exit 0;;
       *) echo "Unknown option: $1" >&2; exit 1;;
     esac
@@ -46,7 +50,7 @@ opensky_main() (
   local stem="$release_date-opensky-$version"
   local sums="$stem-SHA256SUMS.txt"
   local runtime_asset="$stem-runtime.tgz" app_asset="$stem-macos-$arch.zip"
-  echo "Installing OpenSky $version and preparing Claude. No administrator password or developer tools are needed for the download/install stage."
+  echo "OpenSky $version  /  Verifying the Mac app and runtime…"
   local asset
   for asset in "$sums" "$runtime_asset" "$app_asset"; do
     if [ -n "$offline" ]; then /bin/cp "$offline/$asset" "$temporary/$asset";
@@ -85,22 +89,29 @@ opensky_main() (
   fi
   # Resolve PATH Node to a stable absolute path before its temporary caller exits.
   node_bin=$("$node_bin" -p 'process.execPath')
-  "$node_bin" "$temporary/runtime/scripts/install.mjs" --prefix "$prefix" --app-dir "$app_dir" --prebuilt-app "$temporary/app/OpenSky.app"
+  OPENSKY_BOOTSTRAP=1 "$node_bin" "$temporary/runtime/scripts/install.mjs" --prefix "$prefix" --app-dir "$app_dir" --prebuilt-app "$temporary/app/OpenSky.app"
   local runtime_dir="${OPENSKY_HOME:-$prefix/share/opensky}"
   [ -f "$runtime_dir/.opensky-install.json" ] && [ -x "$prefix/bin/opensky" ] && [ -x "$app_dir/OpenSky.app/Contents/MacOS/OpenSky" ] || { echo 'Installation did not produce the expected app, manifest and CLI. Setup stopped.' >&2; exit 1; }
+  "$node_bin" "$runtime_dir/scripts/verify-launcher.mjs"
   if [ "$claude" = 1 ]; then
     if [ "$desktop" = 0 ]; then "$node_bin" "$runtime_dir/scripts/claude-dependencies.mjs" --no-desktop;
     else "$node_bin" "$runtime_dir/scripts/claude-dependencies.mjs"; fi
-    if [ "$desktop" = 0 ]; then "$prefix/bin/opensky" connect claude --no-open --no-desktop;
-    else "$prefix/bin/opensky" connect claude --no-open; fi
   fi
-  echo "OpenSky is installed. CLI: $prefix/bin/opensky"
-  echo 'Add ~/.local/bin to PATH if needed. No shell profile was modified.'
+  local result=0 guide=0
+  echo "OpenSky is installed at $app_dir/OpenSky.app"
   if [ "$onboard" = 1 ]; then
-    local setup_args=(--terminal)
-    [ "$claude" = 1 ] && setup_args+=(--claude)
-    [ "$desktop" = 0 ] && setup_args+=(--no-desktop)
-    "$prefix/bin/opensky" onboard "${setup_args[@]}"
+    if "$prefix/bin/opensky" onboard --terminal; then guide=1; else result=$?; fi
   fi
+  if [ "$connect" = 1 ]; then
+    local options=(all)
+    [ "$claude" = 0 ] && options+=(--no-claude)
+    [ "$desktop" = 0 ] && options+=(--no-desktop)
+    [ "$chrome" = 0 ] && options+=(--no-chrome)
+    if [ "$guide" = 1 ]; then options+=(--guide); else options+=(--no-open); fi
+    "$prefix/bin/opensky" connect "${options[@]}" || result=$?
+  fi
+  echo "Check again anytime with $prefix/bin/opensky doctor"
+  if [ "$result" != 0 ]; then echo 'Setup is incomplete. Repeat the same command to pick up where you left off.'; fi
+  return "$result"
 )
 if [ -z "${BASH_SOURCE[0]:-}" ] || [ "${BASH_SOURCE[0]}" = "$0" ]; then opensky_main "$@"; fi

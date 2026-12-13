@@ -41,3 +41,16 @@ test('onboarding does not run its demo when readiness is missing or control is p
   const response=await fetch(url+'action',{method:'POST',headers:{Origin:new URL(url).origin,'Content-Type':'application/json'},body:JSON.stringify({action:'demo'})});
   assert.equal(response.status,409);assert.equal(demos,0);
 });
+
+test('setup checks the installed launcher and only returns agent names and status on request',async t=>{
+  let connections=0;
+  const setup=createOnboardingServer({managed:true,verify:()=>({count:42,version:'test'}),
+    connect:()=>{connections++;return {clients:[{name:'Cursor',status:'added',config:'private'}]};}});
+  const url=await setup.listen();t.after(()=>{setup.server.close();setup.server.closeAllConnections();});
+  const act=(action,Origin=new URL(url).origin)=>fetch(url+'action',{method:'POST',headers:{Origin,'Content-Type':'application/json'},body:JSON.stringify({action})});
+  assert.equal((await act('connect-agents','https://invalid.example')).status,403);
+  assert.match((await (await act('verify')).json()).message,/42 tools/);
+  assert.equal(connections,0);
+  assert.deepEqual((await (await act('connect-agents')).json()).clients,[{name:'Cursor',status:'added'}]);
+  assert.equal(connections,1);
+});

@@ -50,6 +50,7 @@ Usage: opensky <command> [arguments] [--json]
   shutdown                               Exit the daemon (no launch)
   config [codex|claude-code|claude-desktop|cursor|antigravity|all]
                                          Print MCP configuration; does not write client files
+  connect all [--dry-run] [--no-open]      Detect existing agents, preserve custom settings and check Chrome
   connect claude [--dry-run] [--no-open]   Register Claude Code, install its skill and prepare Desktop's native extension
   rpc <method> [JSON|-]                   Call any native method; '-' reads JSON from stdin
   apps [--running]                       List macOS apps and windows
@@ -209,7 +210,7 @@ async function main() {
     case 'onboard': {
       if(args.includes('--terminal')) {
         const {runTerminalOnboarding}=await import('../scripts/onboarding-terminal.mjs');
-        const result=await runTerminalOnboarding({claude:args.includes('--claude'),claudeDesktop:!args.includes('--no-desktop')});
+        const result=await runTerminalOnboarding({showApp:async()=>{const app=path.resolve(DAEMON_BINARY,'../../..');if(app.endsWith('.app'))spawnSync('/usr/bin/open',['-R',app],{stdio:'ignore'});},claude:args.includes('--claude'),claudeDesktop:!args.includes('--no-desktop')});
         if(wantsJSON)output(result);
         if(!result.ok||result.pending)process.exitCode=2;
       } else {const {runOnboarding}=await import('../scripts/onboarding.mjs');await runOnboarding({openBrowser:!args.includes('--no-open')});}
@@ -228,9 +229,28 @@ async function main() {
       actionOutput(await computer_use.chrome_tabs(params));break;
     }
     case "setup":
-      output(`OpenSky setup\n\nRun opensky onboard for guided local setup in Chrome. It checks actual readiness, opens only the settings you choose, shows agent configuration, and offers a verified disposable demo. Normal readiness checks request no permissions.\n\nFor Claude, run opensky connect claude to register Claude Code, install its operating skill and prepare the native Desktop extension with the runtime path already configured. A matching enabled extension is reused.\n\nText path: opensky daemon; allow OpenSky Accessibility and Screen Recording in System Settings > Privacy & Security; opensky doctor; opensky config all. Restart OpenSky after granting screen capture.\n\nFor inactive Chrome tabs and uploads, use opensky web install for the one-time OpenSky extension setup; then opensky web status. Chrome tab Automation is a separate legacy option and off until explicitly enabled in onboarding or with opensky browser enable. Native Accessibility control works without it. macOS owns OS consent; OpenSky adds no chat approval cards or per-click approval gate. Existing agent rules still apply.\n\nNo client configuration was changed. Rebuilding an ad-hoc signed app can require Mac permission again. Emergency pause: Control+Option+Command+Escape, or opensky stop. Continue only with opensky resume. Exit with opensky shutdown.`); break;
+      output(`OpenSky setup\n\nRun opensky onboard for guided local setup in Chrome. It checks actual readiness, opens only the settings you choose, shows agent configuration, and offers a verified disposable demo. Normal readiness checks request no permissions.\n\nRun opensky connect all to discover installed agents and register Chrome. Add --dry-run for a preview or --guide for interactive browser setup. For Claude only, run opensky connect claude to register Claude Code, install its operating skill and prepare the native Desktop extension with the runtime path already configured. A matching enabled extension is reused.\n\nText path: opensky daemon; allow OpenSky Accessibility and Screen Recording in System Settings > Privacy & Security; opensky doctor; opensky config all. Restart OpenSky after granting screen capture.\n\nFor inactive Chrome tabs and uploads, use opensky web install for the one-time OpenSky extension setup; then opensky web status. Chrome tab Automation is a separate legacy option and off until explicitly enabled in onboarding or with opensky browser enable. Native Accessibility control works without it. macOS owns OS consent; OpenSky adds no chat approval cards or per-click approval gate. Existing agent rules still apply.\n\nNo client configuration was changed. Rebuilding an ad-hoc signed app can require Mac permission again. Emergency pause: Control+Option+Command+Escape, or opensky stop. Continue only with opensky resume. Exit with opensky shutdown.`); break;
     case "config": output(configSnippet(args[1] || "all")); break;
     case 'connect': {
+      if(args[1]==='all'){
+        if(args.slice(2).some(v=>!['--dry-run','--no-open','--no-desktop','--no-claude','--no-chrome','--guide'].includes(v)))throw Error('Use opensky connect all [--dry-run] [--no-open] [--no-desktop] [--no-claude] [--no-chrome] [--guide]');
+        const {connectAgents,printConnections,guideChrome}=await import('./connect-agents.mjs');
+        const guide=args.includes('--guide')&&!args.includes('--no-open')&&!args.includes('--dry-run')&&!wantsJSON&&!!process.stdout.isTTY;
+        const result=await connectAgents({runtime:OPENSKY_HOME,dryRun:args.includes('--dry-run'),skipDesktop:args.includes('--no-desktop'),
+          skipChrome:args.includes('--no-chrome'),skipClaude:args.includes('--no-claude'),openDesktop:guide});
+        if(wantsJSON)output(result);else printConnections(result);
+        const chrome=result.clients.find(c=>c.name==='Chrome');
+        if(guide&&chrome?.status==='waiting_for_extension'){
+          const native=await daemonStatus();
+          if(native.stopped)console.log('OpenSky is paused. Chrome setup can resume later.');
+          else{
+            const state=await guideChrome({folder:chrome.folder});
+            console.log(state==='connected'?'Chrome connected.':state==='paused'?'Chrome is paused.':'Still waiting. Continue with opensky connect all --guide.');
+          }
+        }
+        if(!result.ok)process.exitCode=2;
+        break;
+      }
       if (args[1] !== 'claude' || args.slice(2).some(value => !['--dry-run','--no-open','--no-desktop'].includes(value))) throw Error('Use opensky connect claude [--dry-run] [--no-open] [--no-desktop].');
       const {connectClaude} = await import('./claude-connect.mjs');
       const result = await connectClaude({runtime:OPENSKY_HOME,dryRun:args.includes('--dry-run'),openDesktop:!args.includes('--no-open'),skipDesktop:args.includes('--no-desktop')});

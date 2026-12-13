@@ -45,3 +45,15 @@ test('auto cooperation crosses the exact two-minute boundary and yields on renew
     assert.equal(stored.mode,'alongside','Older MCP clients must keep their supported background path.');
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('a new activity sample must be private before it is read, even during native replacement',()=>{
+  let attempts=0,reads=0;
+  const settings={platform:'darwin',home:'/fixture',stat:()=>({mode:++attempts===1?0o644:0o600,uid:process.getuid()}),
+    running:()=>true,now:()=>120000,read:()=>{reads++;return JSON.stringify({schema:1,pid:42,sampled_at_ms:119980,
+      external_idle_seconds:0.2,observed_for_seconds:750,monitor_ready:true,own_input_filtered:true,input_contents_recorded:false})}};
+  const current=readUserActivity(settings);
+  assert.equal(current.ok,true);assert.ok(current.idle_seconds<1);
+  for(const mode of [0o644,0o640,0o666])assert.equal(readUserActivity({...settings,stat:()=>({mode,uid:process.getuid()})}).ok,false);
+  assert.equal(readUserActivity({...settings,stat:()=>({mode:0o600,uid:process.getuid()+1})}).ok,false);
+  assert.equal(reads,1);
+});

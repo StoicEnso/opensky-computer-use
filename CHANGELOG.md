@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.1 — 13 December 2026
+
+- One command discovers supported installed agents, verifies MCP tool discovery and guides Chrome setup. Use `--with-claude` to download missing Claude apps or `--no-connect` for a stand-alone install.
+- Revisit detection from the local setup page or run `opensky connect all --guide`. Existing JSON settings are backed up before adding entries.
+- Start new installations in Auto. Retain existing modes, pauses and matching native builds. Recheck a transient file permission change during activity sampling before reporting unavailable input.
+- Keeps native build 1.4.7 and the existing Chrome extension.
+
 ## 1.9.0 — 13 December 2026
 
 - Open the cloud with a right-click to see live work, mode waits and a 15-minute history. Expand sessions and Today for last actions, call outcomes and observed Desktop handoffs. Small activity dots keep quick calls visible.

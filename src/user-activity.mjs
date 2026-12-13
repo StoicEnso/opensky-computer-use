@@ -11,7 +11,14 @@ export function readUserActivity({
   const unavailable={ok:false,error_code:'user_activity_unavailable',idle_seconds:null,source:'OpenSky filtered external-input monitor',input_contents_recorded:false,required_native_build:'1.3.3'};
   if(platform!=='darwin')return unavailable;
   try {
-    const file=path.join(home,'user-activity.json'),info=stat(file);
+    const file=path.join(home,'user-activity.json');
+    let info=stat(file);
+    // Older native builds atomically replace the sample and then chmod it.
+    // Never read a non-private sample or fall back to a cached idle decision.
+    if ((info.mode&0o077)!==0 && info.uid===globalThis.process?.getuid?.()) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2);
+      info=stat(file);
+    }
     if((info.mode&0o077)!==0||globalThis.process?.getuid&&info.uid!==globalThis.process.getuid())return unavailable;
     const record=JSON.parse(read(file,'utf8')),age=(now()-record.sampled_at_ms)/1000;
     if(record.schema!==1||record.own_input_filtered!==true||record.input_contents_recorded!==false||!Number.isSafeInteger(record.pid)||record.pid<=0||!running(record.pid))return unavailable;
