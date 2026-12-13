@@ -116,10 +116,10 @@ export async function ensureDaemonRunning() {
  * Automatically starts the resident daemon if not already running, with authenticated local transport.
  */
 export async function callDaemon(method, params = {}, { autoStart = true } = {}) {
-  return trackAgentOperation(OPENSKY_HOME,`native.${method}`,()=>callDaemonOperation(method,params,{autoStart}));
+  return trackAgentOperation(OPENSKY_HOME,`native.${method}`,report=>callDaemonOperation(method,params,{autoStart,report}));
 }
 
-async function callDaemonOperation(method, params = {}, { autoStart = true } = {}) {
+async function callDaemonOperation(method, params = {}, { autoStart = true, report } = {}) {
   if (['stop','shutdown'].includes(method)) await setBrowserPaused(true);
   const prepared = prepareInteraction(OPENSKY_HOME, method, params);
   if (prepared.result) return prepared.result;
@@ -133,6 +133,10 @@ async function callDaemonOperation(method, params = {}, { autoStart = true } = {
   const latest=prepareInteraction(OPENSKY_HOME,method,params);
   if(latest.result)return latest.result;
   params=latest.params;
+  // Only count confirmed routes. Hybrid actions may choose either path.
+  if(['list_apps','get_app_state','screenshot_screen'].includes(method)||params.mode==='background'||
+      (method==='set_value'&&!params.mode))report?.('background');
+  else if(params.mode==='takeover'||['type_text','paste','press_key','manage_window','run_applescript','drag'].includes(method))report?.('desktop');
   const token = controlToken(autoStart);
   if (!token) throw new Error("OpenSky is not running.");
     const res = await fetch(`${DAEMON_URL}/rpc`, {
@@ -160,7 +164,7 @@ async function callDaemonOperation(method, params = {}, { autoStart = true } = {
  * Can be imported directly in Node.js, Codex REPL, Claude scripts, or Antigravity tools.
  */
 export function watchInteractionMode(listener,options={}) { return watchMode(listener,{home:OPENSKY_HOME,...options}); }
-export function waitForInteractionMode(options={}) { return waitMode({home:OPENSKY_HOME,...options}); }
+export function waitForInteractionMode(options={}) { return trackAgentOperation(OPENSKY_HOME,options.effective_mode==='alongside'?'wait.alongside':'wait.desktop',()=>waitMode({home:OPENSKY_HOME,...options})); }
 
 const cua = createCuaBackend({
   home: OPENSKY_HOME, env: environment, status: daemonStatus,
@@ -172,7 +176,7 @@ const cua = createCuaBackend({
 });
 
 export const computer_use = {
-  async cua_window(params = {}) {return cua(params);},
+  async cua_window(params = {}) {return trackAgentOperation(OPENSKY_HOME,params.action==='observe'?'cua.observe':params.action==='click'?'cua.click':'',()=>cua(params));},
   async wait_for_mode(params={}) {return waitForInteractionMode(params);},
   async agent_activity() {return readAgentActivity({home:OPENSKY_HOME});},
   async user_activity() {return readUserActivity();},
