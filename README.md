@@ -27,11 +27,17 @@ For Chrome, the guide registers the local host, shows the extension folder and w
 
 [Read the installer](bootstrap.sh) · [Options and resume](#one-command-options) · [Source build](#install-from-source)
 
-![OpenSky — Your agent. Your Mac.](assets/2026-10-17-opensky-brand-Codex/2026-10-17-opensky-cover-Codex.png)
-
 ### Send the brief. Keep the keyboard.
 
 > Create the account for our launch. Upload the logo. Submit the free listing and bring back the receipt.
+
+[**Watch the 24-second launch film**](https://github.com/StoicEnso/opensky-computer-use/releases/download/v1.9.1/2026-12-13-opensky-launch.mp4) · [Try the installer](#install-in-one-command)
+
+<p align="center">
+  <a href="https://github.com/StoicEnso/opensky-computer-use/releases/download/v1.9.1/2026-12-13-opensky-launch.mp4"><img src="artifacts/2026-12-13-opensky-launch.gif" width="424" alt="A draft takes shape while OpenSky creates a test account, uploads a logo and receives a submission receipt in a background Chrome tab."></a>
+</p>
+
+In the film, OpenSky controls a real background tab in Chrome. A local demo directory accepts the logo and issues a receipt. The writing window illustrates what you can keep doing while it works.
 
 Give your agent the authority and limits once. OpenSky adds no per-click approval prompts. Your agent, macOS and each service still apply their own rules.
 
