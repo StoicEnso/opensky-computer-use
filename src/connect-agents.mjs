@@ -222,6 +222,8 @@ export function printConnections(report,log=console.log){
     if(x.login==='sign_in_needed')log(x.name==='Cursor'
       ?'    Cursor CLI is signed out. Run cursor-agent login for CLI sessions. The editor has its own login.'
       :'    Claude Code is signed out. Run claude auth login to start a session.');
+    if(x.name==='Cursor'&&x.login==='signed_in')
+      log('    If Cursor CLI rejects browser_status, review project permissions with opensky config cursor-browser.');
     if(x.bundle)log('    '+x.bundle);
     if(x.folder&&x.status==='waiting_for_extension')log('    '+x.folder);
   }

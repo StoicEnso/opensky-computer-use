@@ -34,8 +34,16 @@ export function configSnippet(client = "all", options = {}) {
     case "claude-desktop":
     case "antigravity":
     case "json": return json;
+    // This is a separate project permission preview, never part of registration.
+    case "cursor-browser": return JSON.stringify({
+      permissions: {
+        allow: ["browser_status", "browser_tabs", "browser_snapshot", "browser_click"]
+          .map(tool => `Mcp(${server}:${tool})`),
+        deny: []
+      }
+    }, null, 2);
     case "cursor": return JSON.stringify({ mcpServers: { [server]: { type: "stdio", ...connection } } }, null, 2);
     case "all": return `Codex (~/.codex/config.toml):\n${codex}\nClaude Code (run explicitly):\n${claude}\n\nClaude Desktop / Antigravity (merge into the client MCP configuration):\n${json}\n\nCursor (~/.cursor/mcp.json):\n${configSnippet("cursor", options)}\n`;
-    default: throw new Error(`Unknown client '${client}'. Choose codex, claude-code, claude-desktop, cursor, antigravity, json, or all.`);
+    default: throw new Error(`Unknown client '${client}'. Choose codex, claude-code, claude-desktop, cursor, cursor-browser, antigravity, json, or all.`);
   }
 }

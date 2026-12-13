@@ -50,6 +50,7 @@ Usage: opensky <command> [arguments] [--json]
   shutdown                               Exit the daemon (no launch)
   config [codex|claude-code|claude-desktop|cursor|antigravity|all]
                                          Print MCP configuration; does not write client files
+  config cursor-browser                  Preview optional Cursor CLI project permissions for Chrome
   connect all [--dry-run] [--no-open]      Detect existing agents, preserve custom settings and check Chrome
   connect claude [--dry-run] [--no-open]   Register Claude Code, install its skill and prepare Desktop's native extension
   rpc <method> [JSON|-]                   Call any native method; '-' reads JSON from stdin

@@ -128,6 +128,12 @@ Run `~/.local/bin/opensky connect all --no-open`. The report separates the MCP c
 
 To try it, ask your agent to open a new background tab in your existing Chrome, read the heading at https://example.com and close just that tab. Check the cloud for the session. On a browser task the agent can check `browser_status` directly over MCP. There is no need to launch a shell just to check native permissions. Client approvals still apply. If a host refuses an action, inspect the exact request and resulting page before deciding whether anything remains to do.
 
+#### Cursor CLI reports “User rejected MCP” in print mode
+
+A signed-in CLI can list OpenSky tools and still reject the first call in a noninteractive run. In a trusted project, run `opensky config cursor-browser` to **preview** the four permissions tested with Cursor CLI. For a new project file, review the output before saving it as `.cursor/cli.json`. If you already have one, merge only the desired entries into `permissions.allow`. Keep your existing deny rules. Start a fresh CLI session.
+
+This allows status checks, tab management, page snapshots and clicks in that project. Tab management includes navigation and closing tabs. Clicks can submit forms. These grants apply to supported browser pages across sites. OpenSky leaves them opt-in and never edits your Cursor CLI permissions. Use interactive approval instead if you want to review each action.
+
 ## Source-build requirements
 
 - macOS 14 or later, Apple silicon or Intel.

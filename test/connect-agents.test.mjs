@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {wrapperSource} from '../scripts/install.mjs';
-import {connectAgents,guideChrome} from '../src/connect-agents.mjs';
+import {configSnippet} from '../scripts/config.mjs';
+import {connectAgents,guideChrome,printConnections} from '../src/connect-agents.mjs';
 const name='opensky-computer-use';
 const put=(file,text,mode=0o600)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,text,{mode});};
 const json=f=>JSON.parse(fs.readFileSync(f,'utf8'));
@@ -109,4 +110,22 @@ test('Cursor CLI is detected without the editor, preview skips login, unknown st
   assert.equal((await connectAgents({...options,dryRun:true})).clients[0].status,'would_connect');assert.equal(calls,0);
   assert.deepEqual((await connectAgents(options)).clients,[{name:'Cursor',status:'added',login:'sign_in_needed'}]);
   assert.equal((await connectAgents(options)).clients[0].login,'unknown');
+});
+
+test('Cursor CLI project permissions are an explicit preview only',async t=>{
+  const {options,p}=fixture(t);put(p('tools/cursor-agent'),'',0o700);
+  options.run=async()=>({stdout:'{"isAuthenticated":true}'});
+  const prior='{"permissions":{"allow":[],"deny":["Shell(*)"]}}';
+  for(const file of ['.cursor/cli.json','.cursor/cli-config.json'])put(p(file),prior);
+  const lines=[];
+  printConnections(await connectAgents(options),line=>lines.push(line));
+  assert(lines.some(line=>line.includes('opensky config cursor-browser')));
+  const snippet=JSON.parse(configSnippet('cursor-browser'));
+  assert.deepEqual(snippet,{permissions:{allow:[
+    'Mcp(opensky-computer-use:browser_status)','Mcp(opensky-computer-use:browser_tabs)',
+    'Mcp(opensky-computer-use:browser_snapshot)','Mcp(opensky-computer-use:browser_click)'
+  ],deny:[]}});
+  assert(!configSnippet('all').includes('Mcp('));
+  for(const file of ['.cursor/cli.json','.cursor/cli-config.json'])
+    assert.equal(fs.readFileSync(p(file),'utf8'),prior);
 });
