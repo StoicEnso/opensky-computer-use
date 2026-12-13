@@ -8,6 +8,7 @@ import {browserHostStatus,installBrowserHost} from '../scripts/browser-install.m
 import {browserBridgeStatus} from './browser/client.mjs';
 import {connectClaude,desktopConnection} from './claude-connect.mjs';
 import {connectionCommand} from '../scripts/config.mjs';
+import {updateExistingSkill} from './skill-guidance.mjs';
 
 const server='opensky-computer-use';
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -15,6 +16,17 @@ const exec=promisify(execFile);
 const exists=p=>{try {fs.lstatSync(p);return true;} catch(e){if(e.code==='ENOENT')return false;throw e;}};
 const safeFile=p=>{const x=fs.lstatSync(p);return x.isFile()&&x.uid===process.getuid()&&x.size<8_000_000;};
 const same=(v,c)=>plain(v)&&v.command===c.command&&JSON.stringify(v.args??[])===JSON.stringify(c.args)&&!v.url;
+// CLI login and MCP discovery are independent. Never return account metadata.
+async function loginState(run,command,args,field,home,env){
+  let output;
+  try{output=(await run(command,args,{cwd:home,env,timeout:5000,maxBuffer:65536})).stdout;}
+  catch(error){output=error.stdout;}
+  try{
+    const signedIn=JSON.parse(output)[field];
+    if(typeof signedIn==='boolean')return signedIn?'signed_in':'sign_in_needed';
+  }catch{}
+  return 'unknown';
+}
 function verifyExisting(entry,connection) {
   if(entry?.enabled===false||entry?.disabled===true)return 'disabled_preserved';
   return same(entry,connection)?'configured':'conflict_preserved';
@@ -119,9 +131,10 @@ export async function connectAgents({home=os.homedir(),runtime=process.env.OPENS
     };
     try{add('Codex',await result());}catch{add('Codex','check_failed');}
   }
+  const cursorAgent=bin('cursor-agent');
   const entries=[
     ['T3 Code','t3',path.join(env.T3CODE_HOME||join('.t3'),'userdata/settings.json'),bin('t3')||app('T3 Code')||app('T3 Code (Beta)')],
-    ['Cursor','cursor',join('.cursor/mcp.json'),bin('cursor')||app('Cursor')],
+    ['Cursor','cursor',join('.cursor/mcp.json'),cursorAgent||bin('cursor')||app('Cursor')],
     ['Antigravity','antigravity',join('.gemini/config/mcp_config.json'),bin('agy')||app('Antigravity')],
     ['Gemini CLI','gemini',join('.gemini/settings.json'),bin('gemini')],
     ['OpenCode','opencode',env.OPENCODE_CONFIG||path.join(env.XDG_CONFIG_HOME||join('.config'),'opencode/opencode.json'),bin('opencode')]
@@ -131,8 +144,23 @@ export async function connectAgents({home=os.homedir(),runtime=process.env.OPENS
       if(!present&&(!exists(file)||kind==='gemini'))continue;
       if(!path.isAbsolute(file)||kind==='opencode'&&(file.endsWith('.jsonc')||exists(file+'c')||env.OPENCODE_CONFIG_CONTENT)){add(name,'review_file');continue;}
       if(kind==='antigravity'&&!exists(file)&&exists(join('.gemini/antigravity/mcp_config.json'))){add(name,'review_legacy');continue;}
-      add(name,addEntry(file,kind==='opencode'?'mcp':'mcpServers',connection,{runtime,dryRun,kind}));
+      const status=addEntry(file,kind==='opencode'?'mcp':'mcpServers',connection,{runtime,dryRun,kind});
+      const extra={};
+      if(kind==='cursor'&&cursorAgent&&!dryRun&&['added','configured'].includes(status))
+        extra.login=await loginState(run,cursorAgent,['status','--format','json'],'isAuthenticated',home,env);
+      add(name,status,extra);
     }catch{add(name,'check_failed');}
+  }
+  const enabled=name=>clients.some(c=>c.name===name&&['added','configured','would_connect'].includes(c.status));
+  const directories=new Set();
+  if(enabled('Codex'))directories.add(path.join(codexHome,'skills'));
+  if(enabled('Cursor'))directories.add(join('.cursor/skills'));
+  if(enabled('Antigravity')||enabled('Gemini CLI'))directories.add(join('.gemini/config/skills'));
+  if(['OpenCode','T3 Code','Codex','Cursor'].some(enabled))directories.add(join('.agents/skills'));
+  const guidance=[];
+  for(const dir of directories){
+    try{guidance.push(updateExistingSkill(dir,runtime,{dryRun}));}
+    catch{guidance.push('preserved');}
   }
   const desktop=!skipDesktop&&app('Claude'),code=bin('claude');
   if(!skipClaude&&(code||desktop)){
@@ -142,7 +170,10 @@ export async function connectAgents({home=os.homedir(),runtime=process.env.OPENS
         if(desktop){const d=desktopConnection(home,runtime);add('Claude Desktop',d.status==='enabled'?'enabled':'would_check');}
       }else{
         const c=await connect({runtime,home,desktopAvailable:desktop,skipDesktop:!desktop,openDesktop});
-        if(code)add('Claude Code',c.claudeCode.status);
+        if(code){
+          const login=await loginState(run,code,['auth','status','--json'],'loggedIn',home,env);
+          add('Claude Code',c.claudeCode.status,{login});
+        }
         if(desktop)add('Claude Desktop',c.desktop.status,c.desktop.bundle?{bundle:c.desktop.bundle}:{});
       }
     }catch{add('Claude','check_failed');}
@@ -159,7 +190,7 @@ export async function connectAgents({home=os.homedir(),runtime=process.env.OPENS
       add('Chrome',info.paused?'paused':info.connected?'connected':state.native_host_registered?'waiting_for_extension':'would_register',{folder:state.extension_path});
     }catch{add('Chrome','review_host');}
   }
-  return {dryRun,clients,launcher:wrapper,ok:!clients.some(c=>/review_file|review_host|conflict_preserved|check_failed|connection_failed|changed_during_setup|setup_failed/.test(c.status))};
+  return {dryRun,clients,guidance,launcher:wrapper,ok:!clients.some(c=>/review_file|review_host|conflict_preserved|check_failed|connection_failed|changed_during_setup|setup_failed/.test(c.status))};
 }
 
 export async function guideChrome({folder,open=(...args)=>exec('/usr/bin/open',args),status=browserBridgeStatus,
@@ -188,9 +219,15 @@ export function printConnections(report,log=console.log){
     alias_preserved:'Other registration found · preserved',cli_needed:'Use opensky config codex to merge with existing settings'};
   for(const x of report.clients){
     log('  '+x.name.padEnd(18)+(labels[x.status]||x.status.replaceAll('_',' ')));
+    if(x.login==='sign_in_needed')log(x.name==='Cursor'
+      ?'    Cursor CLI is signed out. Run cursor-agent login for CLI sessions. The editor has its own login.'
+      :'    Claude Code is signed out. Run claude auth login to start a session.');
     if(x.bundle)log('    '+x.bundle);
     if(x.folder&&x.status==='waiting_for_extension')log('    '+x.folder);
   }
+  const updates=report.guidance?.filter(v=>v==='updated'||v==='would_update').length;
+  if(updates)log('  Existing OpenSky skills '+(report.dryRun?'to refresh':'refreshed')+' · '+updates);
+  if(report.clients.length)log('MCP readiness checks the tool connection. Each agent manages its own login and permissions.');
   if(!report.clients.length)log('No supported clients detected. Run opensky connect all after installing your agent.');
   log('Other MCP clients can use '+report.launcher);
 }

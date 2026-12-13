@@ -51,10 +51,10 @@ for(const button of document.querySelectorAll('[data-action]')) button.addEventL
     const result=await response.json();if(!result.ok)throw new Error(result.error||'The action could not be completed.');message(result.message||'Done.');
     if(result.clients){
       const labels={added:'Added',configured:'Configured',enabled:'Enabled',connected:'Connected',disabled_preserved:'Disabled · preserved',waiting_for_extension:'Review extension below',review_required:'Review in Claude Desktop',review_file:'Check configuration',conflict_preserved:'Custom entry preserved'};
-      $('clients').replaceChildren(...result.clients.map(({name,status})=>{
+      $('clients').replaceChildren(...result.clients.map(({name,status,login})=>{
         const row=document.createElement('div');row.className='step';
         const label=document.createElement('strong'),note=document.createElement('span');
-        label.textContent=name;note.textContent=labels[status]||status.replaceAll('_',' ');note.className='detail';
+        label.textContent=name;note.textContent=(labels[status]||status.replaceAll('_',' '))+(login==='sign_in_needed'?(name==='Cursor'?' · CLI signed out':' · Sign in to Claude Code'):'');note.className='detail';
         row.append(label,note);return row;
       }));
     }

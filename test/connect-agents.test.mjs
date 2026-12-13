@@ -71,3 +71,42 @@ test('Chrome guidance waits for a real handshake and never opens a connected or 
   const status=await guideChrome({folder:'/fixture',open:async(...args)=>windows.push(args),log:()=>{},sleep:async()=>{},status:async()=>({connected:++n===3})});
   assert.equal(status,'connected');assert.deepEqual(windows,[['-a','Google Chrome','chrome://extensions/'],['-R','/fixture']]);
 });
+
+test('update known preflight wording once while preserving owner guidance and unrelated skills', async t=>{
+  const {options,p,runtime}=fixture(t);
+  put(p('tools/t3'),'',0o700);
+  const f=p('.agents/skills/opensky-computer-use/SKILL.md');
+  const content='---\nname: opensky-computer-use\n---\n# OpenSky computer use\nStart with `opensky doctor` or `opensky status`. These commands do not start the daemon.\nLocal preference.\n';
+  put(f,content);
+  assert.deepEqual((await connectAgents({...options,dryRun:true})).guidance,['would_update']);
+  assert.equal(fs.readFileSync(f,'utf8'),content);
+  assert.deepEqual((await connectAgents(options)).guidance,['updated']);
+  assert.match(fs.readFileSync(f,'utf8'),/browser_status[\s\S]*Local preference/);
+  assert.deepEqual((await connectAgents(options)).guidance,['unchanged']);
+  const dir=path.join(runtime,'client-backups');
+  const backups=fs.readdirSync(dir);assert.equal(backups.length,1);
+  assert.equal(fs.readFileSync(path.join(dir,backups[0]),'utf8'),content);
+  fs.unlinkSync(f);put(p('custom'),content);fs.symlinkSync(p('custom'),f);
+  assert.deepEqual((await connectAgents(options)).guidance,['preserved']);
+  assert.equal(fs.readFileSync(f,'utf8'),content);
+});
+test('MCP connectivity and a signed-out Claude subscription are separate facts',async t=>{
+  const {options,p}=fixture(t);put(p('tools/claude'),'',0o700);
+  options.connect=async()=>({claudeCode:{status:'connected'}});
+  options.run=async()=>{throw Object.assign(Error('login'),{stdout:'{"loggedIn":false,"email":"private"}'});};
+  const report=await connectAgents(options);
+  assert.deepEqual(report.clients,[{name:'Claude Code',status:'connected',login:'sign_in_needed'}]);
+  assert(!JSON.stringify(report).includes('private'));
+});
+
+test('Cursor CLI is detected without the editor, preview skips login, unknown stays unknown',async t=>{
+  const {options,p}=fixture(t);put(p('tools/cursor-agent'),'',0o700);
+  let calls=0;
+  options.run=async(cmd,args)=>{
+    calls++;assert.equal(cmd,p('tools/cursor-agent'));assert.deepEqual(args,['status','--format','json']);
+    return {stdout:calls===1?'{"isAuthenticated":false,"email":"private"}':'older CLI'};
+  };
+  assert.equal((await connectAgents({...options,dryRun:true})).clients[0].status,'would_connect');assert.equal(calls,0);
+  assert.deepEqual((await connectAgents(options)).clients,[{name:'Cursor',status:'added',login:'sign_in_needed'}]);
+  assert.equal((await connectAgents(options)).clients[0].login,'unknown');
+});

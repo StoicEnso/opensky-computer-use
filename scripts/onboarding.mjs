@@ -47,7 +47,7 @@ export function createOnboardingServer({
       }
       if(managed&&action==='connect-agents'){
         const {clients}=await connect();
-        return send(200,{ok:true,clients:clients.map(({name,status})=>({name,status})),
+        return send(200,{ok:true,clients:clients.map(({name,status,login})=>({name,status,login})),
           message:clients.length?'Review the results. Start a new session in any agent you just added.':'No supported clients found. Use the manual configuration below.'});
       }
       if(action==='start'){await start();return send(200,{ok:true,message:'OpenSky started. Refreshing readiness…'});}
