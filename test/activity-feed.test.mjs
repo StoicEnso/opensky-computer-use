@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-test('native activity stream observes atomic replacement, deletion, waits and rapid completions without polling',{skip:process.platform!=='darwin', timeout:30000},t=>{
+test('native activity stream observes atomic replacement, deletion, waits and rapid completions without polling',{skip:process.platform!=='darwin', timeout:80000},t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'2026-12-13-activity-feed-'));
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
   const source=path.join(folder,'main.swift');
@@ -43,8 +43,11 @@ until {last.calls==0 && last.groups.isEmpty}
 print("events verified")
 `);
   const binary=path.join(folder,'feed');
-  const build=spawnSync('swiftc',[source,path.resolve(import.meta.dirname,'../Native/Sources/OpenSkyDaemon/ActivityStore.swift'),'-o',binary],{encoding:'utf8',timeout:18000});
+  // A cold Swift module cache on CI can take longer than the live probe itself.
+  const build=spawnSync('swiftc',[source,path.resolve(import.meta.dirname,'../Native/Sources/OpenSkyDaemon/ActivityStore.swift'),'-o',binary],{encoding:'utf8',timeout:60000});
+  assert.ifError(build.error);
   assert.equal(build.status,0,build.stderr);
   const probe=spawnSync(binary,[folder],{encoding:'utf8',timeout:10000});
+  assert.ifError(probe.error);
   assert.equal(probe.status,0,probe.stderr);assert.match(probe.stdout,/events verified/);
 });
