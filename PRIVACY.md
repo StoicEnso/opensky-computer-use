@@ -4,6 +4,8 @@ Updated 13 December 2026 for runtime 1.9.1 / native API 1.3.0 and UI build 1.4.7
 
 The bootstrap checks for known apps, command-line tools and client configuration paths. It registers the local MCP launcher for supported agents and the native messaging host for detected Chrome. Use `--no-connect` to opt out. When editing existing T3 Code, Cursor, Gemini CLI, Antigravity or OpenCode JSON files, setup saves private, owner-readable originals under `~/.local/share/opensky/client-backups` by default. These files may contain other providers’ secrets. Keep them private. You can remove backups when you no longer need to restore those settings. Codex and Claude use their own registration tools when available.
 
+When connecting installed agents, setup can check Claude Code and Cursor CLI sign-in through their own status commands. Only a signed-in, signed-out or unknown indicator is returned. A preview skips login probes. Setup refreshes recognised browser instructions in existing OpenSky skills and keeps private originals under `client-backups`. Local additions outside those sentences are preserved during this refresh. Claude’s separate skill installation retains its own backup.
+
 A local native-paused marker remembers an explicit pause across restarts. Resume clears it.
 
 Cooperation notifications contain mode, availability, reason and scheduling guidance only. They do not contain input contents, page data or target names. Connected MCP clients may display or retain these notifications under their own settings.

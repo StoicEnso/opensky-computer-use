@@ -13,7 +13,9 @@ When available and authorized, start native computer-use actions and browser UI 
 
 Prefer the connected OpenSky MCP tools when present. Otherwise use `opensky` on `PATH`. The installed SDK normally lives at `~/.local/share/opensky/src/index.mjs`; expand the home path before importing it. Do not assume a vendor-specific scratch directory.
 
-Start with `opensky doctor` or `opensky status`. These commands do not start the daemon. If it is absent and computer use is authorized, run `opensky daemon`. For missing permissions, explain the exact macOS setting to enable; do not claim access before it is verified. `opensky setup` prints setup instructions. `opensky config <client>` prints MCP configuration without changing client files.
+For a Chrome page, call the OpenSky MCP tool `browser_status` first. If connected and unpaused, go directly to `browser_tabs`, then `browser_snapshot`. Skip native checks, shell commands and duplicate readiness probes. For native app tasks use MCP `status`. Respect client approvals, explicit pauses and tab handoffs.
+
+Only when MCP is unavailable, use the CLI. For native checks use `opensky doctor` or `opensky status`. These commands do not start the daemon. If it is absent and computer use is authorized, run `opensky daemon`. For missing permissions, explain the exact macOS setting to enable; do not claim access before it is verified. `opensky setup` prints setup instructions. `opensky config <client>` prints MCP configuration without changing client files.
 
 `opensky onboard` opens a local guided setup in Chrome: passive readiness checks, owner-chosen OS settings, agent connection and a verified disposable demo. Do not reopen onboarding during a working authorized workflow merely to configure an optional feature. OpenSky creates no chat approval cards. Distinguish the host agent's question UI from a genuine macOS permission dialog.
 
@@ -105,9 +107,9 @@ Auto operation belongs to the connected agent. A free-text rule such as "spend n
 
 ## OpenSky background browser tools
 
-Run `opensky web status` to check the connection without opening Chrome or prompting. One-time setup is `opensky web install`: it registers a local native host and prints the extension folder. The owner loads that folder with Chrome's **Load unpacked** in their existing profile and reviews debugger/tabs/native-messaging access. No Apple Events permission or page JavaScript setting is needed. Do not silently install an extension, restart Chrome, change profiles or interrupt a working workflow for setup.
+Prefer MCP `browser_status` for a passive connection check. Reuse the result for this task. The CLI equivalent when MCP is unavailable is `opensky web status`. One-time setup is `opensky web install`: it registers a local native host and prints the extension folder. The owner loads that folder with Chrome's **Load unpacked** in their existing profile and reviews debugger/tabs/native-messaging access. No Apple Events permission or page JavaScript setting is needed. Do not silently install an extension, restart Chrome, change profiles or interrupt a working workflow for setup.
 
-After an extension-code update, finish active requests at a quiet checkpoint before choosing **Reload extension** on OpenSky Browser status. Never reload merely to test. Reading status does not reload or resume control. Verify the loaded worker in `opensky web status`, then re-observe exact task tabs and reclaim ownership if needed; reload disconnects page sessions and may close its own status tab. Preserve the existing Chrome profile and selected tabs.
+After an extension-code update, finish active requests at a quiet checkpoint before choosing **Reload extension** on OpenSky Browser status. Never reload merely to test. Reading status does not reload or resume control. Verify the loaded worker with MCP `browser_status`, then re-observe exact task tabs and reclaim ownership if needed; reload disconnects page sessions and may close its own status tab. Preserve the existing Chrome profile and selected tabs.
 
 After setup, use MCP `browser_tabs` or SDK `computer_use.browser_tabs` to list exact IDs, open inactive tabs or claim an existing task tab. Pass a distinct `workflow_id`; another workflow cannot mutate that tab. When more than one profile connects, choose an observed `profile_id` from `browser_status`.
 

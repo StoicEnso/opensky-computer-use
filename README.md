@@ -122,6 +122,12 @@ Claude sign-in and plan requirements remain Anthropic’s: [Claude Code setup](h
 
 The install validation covers real official downloads, an isolated home with no Node on PATH and developer tools disabled, Claude MCP registration, and existing-profile background setup UI. Permission transitions also have controlled tests, plus separate real denied/new-identity and granted/installed-app checks. **A separate clean macOS account and Intel hardware have not been tested.** [Full scope and results](artifacts/2026-10-18-opensky-fresh-install-results-Codex.json).
 
+### Is my agent ready?
+
+Run `~/.local/bin/opensky connect all --no-open`. The report separates the MCP connection from Claude Code and Cursor CLI sign-in when those CLIs support a status check. The Cursor editor manages its own login. OpenSky keeps account identifiers out of this report.
+
+To try it, ask your agent to open a new background tab in your existing Chrome, read the heading at https://example.com and close just that tab. Check the cloud for the session. On a browser task the agent can check `browser_status` directly over MCP. There is no need to launch a shell just to check native permissions. Client approvals still apply. If a host refuses an action, inspect the exact request and resulting page before deciding whether anything remains to do.
+
 ## Source-build requirements
 
 - macOS 14 or later, Apple silicon or Intel.

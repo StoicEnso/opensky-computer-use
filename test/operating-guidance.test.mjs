@@ -40,3 +40,10 @@ test('MCP and CLI expose the same auto guidance without starting an absent engin
     await assert.rejects(access(runtime),{code:'ENOENT'});
   }finally{await client.close();}
 });
+
+test('Chrome skills and MCP agree on the first check without a native or shell preflight',async()=>{
+  const skill=await readFile(new URL('../skills/opensky-computer-use/SKILL.md',import.meta.url),'utf8');
+  assert.match(skill.slice(0,2200),/browser_status.*browser_tabs.*browser_snapshot/);
+  assert.doesNotMatch(skill,/^Start with `opensky doctor`|^Run `opensky web status`/m);
+  assert.match(getOperatingGuidance().instructions.slice(0,1000),/browser_status once over MCP/);
+});
