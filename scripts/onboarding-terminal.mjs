@@ -11,21 +11,28 @@ const permissions=[
 ];
 export async function runTerminalOnboarding({claude=false,claudeDesktop=true,interactive=!!process.stdout.isTTY,
   status=daemonStatus,start=ensureDaemonRunning,computer=computer_use,
-  open=url=>execute('/usr/bin/open',[url]),connect=connectClaude,
+  showApp=async()=>{},open=url=>execute('/usr/bin/open',[url]),connect=connectClaude,
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),now=Date.now,timeoutMs=180000,log=console.log}={}) {
-  log('OpenSky setup — one-time Mac access, then Claude. Keep this Terminal open.');
+  log('OpenSky  /  Mac access · verified as you go');
   let current=await status();
   const result=()=>({ok:!!current.running&&!current.stopped&&permissions.every(p=>current[p.key]===true),
     permissions:Object.fromEntries(permissions.map(p=>[p.name,current[p.key]===true])),paused:!!current.stopped});
   if(current.stopped){log('OpenSky is paused. Setup preserved the pause; resume explicitly when ready.');return result();}
   if(!interactive){
+    if(result().ok&&!claude){log('Mac permissions verified.');return result();}
     log('Noninteractive session: no apps or settings were opened. In Terminal run: ~/.local/bin/opensky onboard --terminal'+(claude?' --claude':''));
     return {...result(),pending:'interactive_setup'};
   }
   if(!current.running){await start();current=await status();}
+  let revealed=false;
   for(const permission of permissions) {
     if(current[permission.key]===true){log(`${permission.name}: verified`);continue;}
     log(`${permission.name}: enable the installed OpenSky.app in the Mac setting. Use your Mac password or Touch ID only in macOS if asked. Choose Quit & Reopen when offered. This guide verifies the result automatically.`);
+    if(!revealed){
+      revealed=true;
+      await showApp();
+      log('After a signature change, remove the old entry with − and add the revealed OpenSky.app with +.');
+    }
     await computer.status({[permission.prompt]:true});
     await open(`x-apple.systempreferences:com.apple.preference.security?${permission.setting}`);
     const deadline=now()+timeoutMs;
@@ -53,6 +60,6 @@ export async function runTerminalOnboarding({claude=false,claudeDesktop=true,int
     log('Sign in to Claude in its app or run claude if this is your first use. MCP setup does not sign you in or buy a plan.');
   }
   log('Mac permissions verified. Run opensky doctor to recheck, or opensky demo for a checked disposable task. Pause: Control+Option+Command+Escape.');
-  log('Optional background browser: opensky web install, then review/load its extension in your Chrome profile. No browser was installed or switched.');
+
   return report;
 }

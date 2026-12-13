@@ -10,7 +10,10 @@ function refresh({recheck=false}={}){
     try{
       const response=await fetch('state');if(!response.ok)throw new Error(response.status>=500?'Could not check readiness. Choose Check again.':'Setup is no longer available. Run opensky onboard again.');
       const next=await response.json();if(!next.ok)throw new Error('Could not check readiness. Choose Check again.');
-      const previous=state?.browserConnectionState;state=next;
+      const previous=state?.browserConnectionState;
+      if(!state&&next.managed)$('manual').open=false;
+      state=next;
+      $('discovery').hidden=$('self-check').hidden=!state.managed;
       for(const [id,ready] of [['service',state.running&&!state.stopped],['accessibility',state.accessibility],['screen',state.screenRecording],['events',state.eventPosting]]) $(id+'-dot').classList.toggle('ready',ready);
       text('service-state',state.stopped?'Paused — resume explicitly when you are ready.':state.running?'Running on this Mac':'Not running');
       $('start').hidden=state.running;
@@ -19,7 +22,7 @@ function refresh({recheck=false}={}){
       $('accessibility').hidden=state.accessibility;$('screen').hidden=state.screenRecording;
       text('events-state',state.eventPosting?'Verified access':'Complete macOS event-synthesizing access if requested');$('events').hidden=!!state.eventPosting;
       const ready=state.running&&!state.stopped&&state.accessibility&&state.screenRecording&&state.eventPosting;
-      text('ready-badge',ready?'DESKTOP DEMO READY':'MAC SETUP IN PROGRESS');$('demo').disabled=!ready;
+      text('ready-badge',ready?'MAC ACCESS VERIFIED':'MAC SETUP IN PROGRESS');$('demo').disabled=!ready;
       text('chrome-state',state.chromeEnabled?'Enabled after successful setup':'Off until you choose to enable it.');
       $('chrome').hidden=state.chromeEnabled;updateConfig();
       // Keep older setup servers readable; host registration never proves connection.
@@ -46,6 +49,15 @@ for(const button of document.querySelectorAll('[data-action]')) button.addEventL
   try{
     const response=await fetch('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:button.dataset.action})});
     const result=await response.json();if(!result.ok)throw new Error(result.error||'The action could not be completed.');message(result.message||'Done.');
+    if(result.clients){
+      const labels={added:'Added',configured:'Configured',enabled:'Enabled',connected:'Connected',disabled_preserved:'Disabled · preserved',waiting_for_extension:'Review extension below',review_required:'Review in Claude Desktop',review_file:'Check configuration',conflict_preserved:'Custom entry preserved'};
+      $('clients').replaceChildren(...result.clients.map(({name,status})=>{
+        const row=document.createElement('div');row.className='step';
+        const label=document.createElement('strong'),note=document.createElement('span');
+        label.textContent=name;note.textContent=labels[status]||status.replaceAll('_',' ');note.className='detail';
+        row.append(label,note);return row;
+      }));
+    }
     if(button.dataset.action==='close'){closed=true;clearInterval(poll);}else await refresh({recheck:true});
   }catch(error){message(error.message,true);}finally{button.disabled=false;if(button.id==='demo')$('demo').disabled=!(state?.running&&!state.stopped&&state.accessibility&&state.screenRecording&&state.eventPosting);}
 });

@@ -92,3 +92,9 @@ test('prebuilt installation needs no compiler, preserves exact signed bytes on r
   writeFileSync(path.join(source,'Contents/Info.plist'),plist('0.0.0'));execFileSync('/usr/bin/codesign',['--force','--sign','-',source],{stdio:'pipe'});
   const rejected=spawnSync(process.execPath,args,{env,encoding:'utf8'});assert.equal(rejected.status,1);assert.match(rejected.stderr,/does not match/);assert.equal(readFileSync(path.join(runtime,'control-token'),'utf8'),'private fixture');
 });
+
+test('an approved, running installation can finish the native check without a terminal',async()=>{
+  const result=await runTerminalOnboarding({interactive:false,log:()=>{},status:async()=>({
+    running:true,axTrusted:true,screenRecordingTrusted:true,eventPostingTrusted:true})});
+  assert.equal(result.ok,true);assert.equal(result.pending,undefined);
+});

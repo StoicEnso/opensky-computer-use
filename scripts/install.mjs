@@ -154,6 +154,14 @@ export function install(options) {
   const stage = mkdtempSync(path.join(stagingParent, ".opensky-install-"));
   try {
     const replacements = [];
+    // Set the cooperative default only on a new installation. Older readers
+    // interpret this as alongside until the external-input monitor is ready.
+    const modeFile=path.join(options.runtime,'interaction-mode.json');
+    if(!previous&&!existsSync(modeFile)){
+      const mode=path.join(stage,'interaction-mode.json');
+      writeFileSync(mode,JSON.stringify({mode:'alongside',cooperation_policy:'auto'})+'\n',{mode:0o600,flag:'wx'});
+      replacements.push({source:mode,destination:modeFile});
+    }
     if (!options.runtimeOnly) {
       const stagedApp = path.join(stage,"OpenSky.app");
       if (options.prebuiltApp) {
@@ -200,7 +208,8 @@ export function install(options) {
     mkdirSync(options.runtime, { recursive: true, mode: 0o700 });
     chmodSync(options.runtime, 0o700);
     replaceManagedFiles(replacements);
-    console.log(`Installed OpenSky runtime ${manifest.version}\nNative engine: ${NATIVE_API_VERSION}${options.runtimeOnly ? " (preserved; no restart)" : ""}\nApp: ${options.app}\nRuntime: ${options.runtime}\nCLI: ${manifest.launchers[0]}\n\nAdd ${options.binDir} to PATH if needed.\nNext: opensky doctor; reconnect MCP clients to load updated instructions.\n${options.claude ? "Claude setup continues below." : "No MCP client configuration was changed."}`);
+    if (process.env.OPENSKY_BOOTSTRAP === "1") console.log(`Runtime ${manifest.version} ready · native app ${options.runtimeOnly ? "preserved" : "installed"}`);
+    else console.log(`Installed OpenSky runtime ${manifest.version}\nNative engine: ${NATIVE_API_VERSION}${options.runtimeOnly ? " (preserved; no restart)" : ""}\nApp: ${options.app}\nRuntime: ${options.runtime}\nCLI: ${manifest.launchers[0]}\n\nAdd ${options.binDir} to PATH if needed.\nNext: opensky doctor; reconnect MCP clients to load updated instructions.\n${options.claude ? "Claude setup continues below." : "No MCP client configuration was changed."}`);
   } finally { rmSync(stage, { recursive: true, force: true }); }
 }
 
