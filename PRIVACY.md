@@ -1,6 +1,8 @@
 # OpenSky data handling
 
-Updated 6 December 2026 for runtime 1.8.0 / native API 1.3.0 and UI build 1.4.5.
+Updated 13 December 2026 for runtime 1.9.0 / native API 1.3.0 and UI build 1.4.7.
+
+A local native-paused marker remembers an explicit pause across restarts. Resume clears it.
 
 Cooperation notifications contain mode, availability, reason and scheduling guidance only. They do not contain input contents, page data or target names. Connected MCP clients may display or retain these notifications under their own settings.
 
@@ -12,7 +14,7 @@ The optional OpenSky Browser extension uses Chrome's debugger interface and a lo
 
 ## What persists on your Mac
 
-- Instrumented MCP, CLI and SDK clients save aggregate local counters in owner-only `$OPENSKY_HOME/agent-activity` files: a random client ID, process ID, known client category, interface, fixed operation name, request timing, numeric daily totals and fifteen one-minute count buckets. Request parameters, URLs, app/window titles, typed text, passwords, filenames, screenshots, outputs and error messages are not recorded in these files. Files use owner-only permissions. Records older than 48 hours are ignored and pruned when a client next starts recording. Setting `OPENSKY_ACTIVITY=0` in a client process disables its recording. Deleting the directory resets the counters. Querying `agent_activity` explicitly returns the aggregate view to the connected agent.
+- Instrumented MCP, CLI and SDK clients save aggregate local counters in owner-only `$OPENSKY_HOME/agent-activity` files: a random client ID, process ID, known client category, interface, fixed operation name, last outcome, mode waits, request timing, numeric daily totals and fifteen one-minute count buckets. The tray saves a daily count of observed Desktop handoffs in desktop-handoffs.json. Request parameters, URLs, app/window titles, typed text, passwords, filenames, screenshots, outputs and error messages are not recorded in these files. Files use owner-only permissions. Records older than 48 hours are ignored and pruned during periodic maintenance. Setting `OPENSKY_ACTIVITY=0` in a client process disables its recording. Deleting the directory resets the counters. Querying `agent_activity` explicitly returns the aggregate view to the connected agent.
 
 - Requested screenshots are written under `$OPENSKY_HOME/screenshots` (default `~/.local/share/opensky/screenshots`). The directory is owner-only and completed files use owner-only permissions. There is currently no automatic retention limit; captures remain until deleted.
 - A local control token, installation manifest and daemon diagnostics persist under the same runtime directory. Never share the token. Diagnostic files are not a workflow transcript, but errors may include local paths or operational details.

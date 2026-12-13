@@ -259,5 +259,5 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
         ])
         NSApp.activate(ignoringOtherApps: true)
     }
-    @objc private func quit() { SafetyController.shared.setStopped(true); NSApplication.shared.terminate(nil) }
+    @objc private func quit() { SafetyController.shared.setStopped(true, persist: false); NSApplication.shared.terminate(nil) }
 }

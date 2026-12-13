@@ -178,6 +178,17 @@ export function install(options) {
     replacements.push({ source: stagedManifest, destination: path.join(options.runtime, markerName) });
     // Stop the existing helper before changing the app or its JavaScript runtime.
     if (!options.runtimeOnly && previous && existsSync(path.join(options.runtime, "src/cli.mjs"))) {
+      // Older native builds kept a tray pause only in memory. Migrate it
+      // before shutdown, which is distinct from a deliberate user pause.
+      const statusArgs = [path.join(options.runtime, "src/cli.mjs"), "status", "--json"];
+      let before;
+      try {
+        before = JSON.parse(execFileSync(process.execPath, statusArgs, { env: { ...process.env, OPENSKY_HOME: options.runtime }, timeout: 4000, encoding: "utf8" }));
+      } catch (error) { try { before = JSON.parse(error.stdout); } catch {} }
+      if (before?.running && before.stopped === true) {
+        const marker = path.join(options.runtime, "native-paused");
+        if (!existsSync(marker)) writeFileSync(marker, "paused\n", {flag:"wx",mode:0o600});
+      }
       try { execFileSync(process.execPath, [path.join(options.runtime, "src/cli.mjs"), "shutdown"], { env: { ...process.env, OPENSKY_HOME: options.runtime }, timeout: 6000, stdio: "ignore" }); }
       catch {
         let status;
