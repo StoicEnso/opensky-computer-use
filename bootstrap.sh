@@ -12,7 +12,7 @@ opensky_verify() {
   [[ "$actual" == "$expected" ]] || { echo "Checksum failed for $2; nothing will be installed." >&2; return 1; }
 }
 opensky_main() (
-  local version='1.8.0' release_date='2026-12-06'
+  local version='1.9.0' release_date='2026-12-13'
   local prefix="$HOME/.local" app_dir="$HOME/Applications" offline='' claude=1 desktop=1 onboard=1
   while [ "$#" -gt 0 ]; do
     case "$1" in

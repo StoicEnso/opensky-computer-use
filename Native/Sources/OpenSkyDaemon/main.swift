@@ -64,7 +64,7 @@ public final class OpenSkyRPCDispatcher {
                 "ok": true,
                 "service": "OpenSky Computer Use Daemon",
                 "version": "1.3.0",
-                "build_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.4.6",
+                "build_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.4.7",
                 "pid": ProcessInfo.processInfo.processIdentifier,
                 "stopped": SafetyController.shared.isStopped,
                 "cooperation_interlock": true,

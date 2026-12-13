@@ -14,7 +14,7 @@ Paste this into Terminal on **macOS 14+** (Apple silicon or Intel):
 curl -fsSL https://raw.githubusercontent.com/StoicEnso/opensky-computer-use/main/bootstrap.sh | bash
 ```
 
-One command installs OpenSky, sets up Claude Code and Claude Desktop if needed, and guides the one-time Mac permissions. **No Homebrew, Git, Xcode or sudo needed.** Already have Claude? Your apps and settings are reused. Currently installs the tested **1.8.0 stable release**.
+One command installs OpenSky, sets up Claude Code and Claude Desktop if needed, and guides the one-time Mac permissions. **No Homebrew, Git, Xcode or sudo needed.** Already have Claude? Your apps and settings are reused. Currently installs the tested **1.9.0 stable release**.
 
 Stay at your Mac for the one-time permissions, Claude sign-in and connection review.
 
@@ -71,9 +71,9 @@ One little cloud. Its expression tells you how agents can work:
 | Open eyes | **Desktop control** — shared keyboard and pointer work available |
 | Pause bars | Control is paused |
 
-No separate Auto badge or extra symbols. The cloud shows the current behavior, however it was selected. Open it for a plain-language explanation, real working clients and pause controls. Automatic switching still follows the two-minute idle preference; temporary turns still return to the saved mode. Missing activity keeps automatic operation alongside, and the panel identifies missing Mac permissions. Display changes never grant permissions or resume control. [Validation](artifacts/2026-10-19-opensky-cloud-expressions-results-Codex.json).
+The eyes show who can use the desktop. One or two tiny dots show recent activity, even when a call finishes before you open the panel. Auto switches to Desktop after two minutes of idle time and returns to Alongside when you use the Mac. Missing activity data keeps Auto alongside. Pause takes priority.
 
-In native build **1.4.6**, left-click the cloud while Auto is working alongside you to skip the idle wait and give OpenSky the desktop immediately. Auto stays selected and yields when you next use your mouse or keyboard. Right-click or Control-click for the activity panel, Inspector and Pause.
+In native builds **1.4.6 and later**, left-click the cloud while Auto is working alongside you to skip the idle wait and give OpenSky the desktop immediately. Auto stays selected and yields when you next use your mouse or keyboard. Right-click or Control-click for the activity panel, Inspector and Pause.
 
 ![OpenSky cloud expressions at menu-bar size, with enlarged details](artifacts/2026-10-19-opensky-cloud-expressions-Codex.png)
 
@@ -398,11 +398,11 @@ The 1.5–1.7 JavaScript/browser runtime works with the existing 1.3.0 native AP
 
 <img src="assets/2026-10-17-opensky-brand-Codex/2026-10-17-opensky-icon-Codex.png" width="96" height="96" alt="OpenSky cloud companion icon">
 
-The cloud replaces the old text label. It uses a macOS template image for light and dark menu bars, with eyes when ready and pause bars when stopped. Click or right-click it for a native activity panel: clients working now, recently active clients, calls today, average response time, deferred/unsuccessful calls and a fifteen-minute count graph. It refreshes while open and stops polling when dismissed. Inspector, pause/resume, setup and About remain available. Option-click opens the compact command menu.
+Right-click or Control-click the cloud to see which sessions are working, waiting for a mode change or recently active. Expand a client to see each connection and its last action. Short calls stay visible in the 15-minute history, even after a CLI process exits. Select **Today** for timings, outcomes, Desktop handoffs and background usage. Select a metric for its definition. Option-click opens the compact menu.
 
-![Native OpenSky activity panel, light appearance; disposable fixture data](assets/2026-10-19-opensky-activity-Codex/2026-10-19-opensky-activity-working-light-Codex.png)
+![OpenSky activity panel with expanded sessions and daily totals, using sample data](assets/2026-12-13-opensky-activity.png)
 
-“Working” means a live instrumented MCP/CLI/SDK client has a call in flight, including a call waiting for the engine. A shared MCP connection counts once, even if a harness uses it for several tasks. Thinking/waiting agents, old clients and raw native callers cannot be counted reliably. Reconnect existing MCP clients after updating; the activity view starts with new calls and does not infer historical work from chat logs. Quiet clients disappear from the recent list after a minute; stale requests expire after ninety seconds and exited clients do not remain active. An unsuccessful call is not proof the target app rejected all input; verify uncertain outcomes before retrying.
+Each live MCP, CLI or SDK connection with an in-flight action counts once. Several agents sharing one connection count as one session. Mode waits appear separately. OpenSky cannot infer thinking time, raw native calls or work performed through unrelated tools. Reconnect older clients to pick up the recorder. “Recovered” means the same session completed the same type of call within a minute of a failure or deferral. Verify uncertain input before retrying.
 
 Native UI 1.4.2 supports Escape and outside-click dismissal and reads the actual mouse-event modifier for Option-click. A settled native pause keeps fresh browser observations available; native Resume restores its browser pause while preserving a separate SDK/extension pause.
 
