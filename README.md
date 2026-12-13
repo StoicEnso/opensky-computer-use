@@ -1,27 +1,27 @@
-# OpenSky
+# OpenSky for Mac
 
-## Build like you have a team.
+**Give your agents a Mac. Keep using yours.**
 
-Give your AI agents hands on your Mac. Let them handle the tabs, forms, files and app work while you keep building.
+OpenSky lets agents work in your signed-in Chrome and supported Mac apps while you keep typing. Step away for two minutes and Auto makes the desktop available. Come back and shared input yields.
 
-**Your Mac. Your agents. Your rules.**
+## Install in one command
 
-## Install OpenSky + Claude
-
-Paste this into Terminal on **macOS 14+** (Apple silicon or Intel):
+Paste into Terminal on **macOS 14+** with Apple silicon or Intel.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/StoicEnso/opensky-computer-use/main/bootstrap.sh | bash
 ```
 
-One command installs OpenSky, sets up Claude Code and Claude Desktop if needed, and guides the one-time Mac permissions. **No Homebrew, Git, Xcode or sudo needed.** Already have Claude? Your apps and settings are reused. Currently installs the tested **1.9.0 stable release**.
+Setup checks for **Codex, Claude Code, Claude Desktop, T3 Code, Cursor, Antigravity, Gemini CLI, OpenCode and Chrome**. It connects compatible installations, verifies the local MCP server and reports anything left to review. No Homebrew, Git, Xcode or sudo required.
 
-Stay at your Mac for the one-time permissions, Claude sign-in and connection review.
+**First time?** Stay at the Mac for macOS consent. The optional Chrome extension needs one Load unpacked review. Claude Desktop may also ask you to enable its extension. Run the same command again to resume. Want to install Claude too? [See options](#one-command-options).
 
 <details>
-<summary>What setup asks you to approve</summary>
+<summary>What gets installed and what needs your approval</summary>
 
-Stay at your Mac once: approve Accessibility and Screen Recording (plus macOS event-synthesizing access if requested), sign in to Claude, and review/enable OpenSky’s Desktop extension. The guide reads back actual permissions; it never labels a pending review complete. A Mac password or Touch ID may be required **by System Settings**. OpenSky is currently ad-hoc signed, not Developer ID notarized; managed Macs/Gatekeeper policies may require owner review. The installer does not change those policies.
+OpenSky installs the app in `~/Applications` and the runtime and launchers under `~/.local`. It starts in Auto on a fresh installation and preserves your chosen mode on updates. The guide verifies Accessibility, Screen Recording and event posting. Enter a Mac password or use Touch ID only in the macOS prompt. The native app is ad-hoc signed. Gatekeeper or a managed Mac may require review. OpenSky leaves those policies in place.
+
+For Chrome, the guide registers the local host, shows the extension folder and waits for a live connection. In Chrome, enable Developer mode, choose **Load unpacked** and select the revealed **browser-extension** folder. Review the debugger, tabs and native messaging access. An existing connection is reused. Leave Chrome setup for later with `--no-chrome`.
 
 </details>
 
@@ -29,15 +29,15 @@ Stay at your Mac once: approve Accessibility and Screen Recording (plus macOS ev
 
 ![OpenSky — Your agent. Your Mac.](assets/2026-10-17-opensky-brand-Codex/2026-10-17-opensky-cover-Codex.png)
 
-### One person. More in motion.
+### Send the brief. Keep the keyboard.
 
-You bring the ideas and the agents. OpenSky puts the Mac within their reach: native apps, your signed-in Chrome session, background tabs and file uploads. A little cloud in your menu bar shows which clients are working. An Inspector lets you look closer. Pause keeps control within reach.
+> Create the account for our launch. Upload the logo. Submit the free listing and bring back the receipt.
 
-**Keep building.** Let agents handle the legwork in supported background windows and tabs while you use your Mac.
+Give your agent the authority and limits once. OpenSky adds no per-click approval prompts. Your agent, macOS and each service still apply their own rules.
 
-**Bring your team.** Start with Claude, or connect the agents you choose through MCP, the command line or JavaScript. Independent background tasks can overlap; shared keyboard and pointer turns stay coordinated.
-
-**Own the tools.** A local control engine. Open source. MIT licensed. No outbound telemetry or OpenSky cloud relay.
+- **Work in parallel.** Give each workflow its own background Chrome tab. See who’s working, who’s waiting and what just finished from the cloud in your menu bar.
+- **Hand over early.** Left-click the cloud to skip the two-minute wait. Use the mouse or keyboard again to reclaim shared input in Auto. Right-click to inspect activity or pause.
+- **Choose your team.** Connect through MCP, the CLI or JavaScript. The MIT-licensed engine runs locally, with no OpenSky cloud relay or built-in telemetry.
 
 [![macOS checks](https://github.com/StoicEnso/opensky-computer-use/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StoicEnso/opensky-computer-use/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/StoicEnso/opensky-computer-use)](https://github.com/StoicEnso/opensky-computer-use/releases/latest)
@@ -45,7 +45,7 @@ You bring the ideas and the agents. OpenSky puts the Mac within their reach: nat
 
 **macOS 14+ · Apple silicon & Intel prebuilts · Private runtime · Local engine · MIT**
 
-[Install](#install-opensky--claude) · [Connect your agent](#connect-an-agent) · [Work in the background](#work-while-you-use-the-mac) · [Privacy](PRIVACY.md) · [See test results](#tested-scope) · [Releases](https://github.com/StoicEnso/opensky-computer-use/releases)
+[Install](#install-in-one-command) · [Connect your agent](#connect-an-agent) · [Work in the background](#work-while-you-use-the-mac) · [Privacy](PRIVACY.md) · [See test results](#tested-scope) · [Releases](https://github.com/StoicEnso/opensky-computer-use/releases)
 
 ![OpenSky's native animated pointer](artifacts/2026-10-17-opensky-pointer-demo-Codex.gif)
 
@@ -93,11 +93,24 @@ App support varies. Accessibility actions work best in apps that expose useful t
 
 ## One-command options
 
-Use `bash -s -- --no-desktop` at the end of the download command for Claude Code only; `--no-claude` installs only OpenSky. `--no-onboard` installs without opening apps/settings. `--prefix /absolute/path` and `--app-dir /absolute/path` choose destinations; `--from /absolute/release-folder` uses downloaded release archives/checksums (and the pinned Node archive when needed).
+Append flags by replacing the final `bash` above with `bash -s --` followed by your options. For example, to install OpenSky, Claude Code and Claude Desktop together, run
 
-The bootstrap verifies OpenSky archive SHA-256 checksums before extraction and the app signature/API/build/architecture before replacement. Its private Node download uses a pinned official checksum. Claude Code uses Anthropic’s official installer; Desktop comes from Anthropic’s updater and must pass Apple signature/notarization assessment for Anthropic’s identity. Downloads stay on HTTPS. No signing, TCC editing, permission bypass or shell profile edits occur.
+```sh
+curl -fsSL https://raw.githubusercontent.com/StoicEnso/opensky-computer-use/main/bootstrap.sh | bash -s -- --with-claude
+```
 
-Continue an interrupted permission setup with `~/.local/bin/opensky onboard --terminal --claude`; continue Claude review with `~/.local/bin/opensky connect claude`. Settled permissions are checked and skipped. Noninteractive installs print a resume command and return a pending status instead of opening settings. The existing Chrome profile and extensions are preserved; optional background-browser setup is `opensky web install` followed by Chrome’s one-time Load unpacked review. Chrome is not a prerequisite for Terminal onboarding.
+| Option | What it does |
+| --- | --- |
+| `--with-claude` | Install missing Claude apps from Anthropic. Add `--no-desktop` for Claude Code only. |
+| `--no-connect` | Leave agent and Chrome registrations alone. |
+| `--no-claude` or `--no-chrome` | Skip that integration. |
+| `--no-onboard` | Skip interactive guidance. Pair with `--no-connect` for a staged install. |
+| `--prefix PATH`, `--app-dir PATH` | Choose absolute installation paths. |
+| `--from PATH` | Use a downloaded release folder with checksums and the pinned Node archive if needed. |
+
+**Already installed?** Use `~/.local/bin/opensky connect all --dry-run` to preview discovery. Run `~/.local/bin/opensky connect all --guide` to add newly installed clients and check Chrome, or `~/.local/bin/opensky onboard` for the local setup page. Start a fresh agent session after registration. You can use `~/.local/bin/opensky-mcp` with any compatible stdio client.
+
+The bootstrap checks archive SHA-256 sums and validates the app signature, API, build and architecture. When needed it installs a private copy of Node using a pinned hash. The installer preserves custom and disabled registrations and saves [local backups](PRIVACY.md) before editing supported JSON settings. Review unsupported layouts manually. A saved entry confirms configuration. The client may still require you to enable its tools.
 
 Claude sign-in and plan requirements remain Anthropic’s: [Claude Code setup](https://code.claude.com/docs/en/setup), [Desktop installation](https://support.claude.com/en/articles/10065433-install-claude-desktop). Installing OpenSky does not buy a plan or authenticate an account.
 
@@ -129,7 +142,7 @@ A full installation invokes a release build of current Swift source. It creates 
 
 Updates stop the existing helper before replacing its files. App, runtime, launcher and optional skill replacements are rolled back together if a replacement fails. Your token, captures and client configuration stay in place.
 
-By default, the installer leaves agent configurations alone. For Claude, use the combined setup from the extracted source folder:
+The source-build script leaves agent configurations alone by default. For Claude, use the combined setup from the extracted source folder:
 
 ```sh
 ./install.sh --claude
