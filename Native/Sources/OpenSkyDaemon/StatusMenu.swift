@@ -13,8 +13,14 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
     private let activityPanel = NSPopover()
     private var quickMenu: NSMenu!
     private var activitySizeObserver: AnyCancellable?
+    private var activityDots = 0
+    private var previousCalls: Double?
+    private var lastPulse = -Double.infinity
+    private var lastTick = -Double.infinity
+    private var lastDesktop: Bool?
     private var modeTimer: Timer?
     private var readingMode = false
+    private var modeRevision = 0
     private var permissionsReady = false
     private let runtimeHome = URL(fileURLWithPath: ProcessInfo.processInfo.environment["OPENSKY_HOME"] ?? NSHomeDirectory() + "/.local/share/opensky")
 
@@ -63,27 +69,57 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(controlStateChanged), name: .openskyControlStateChanged, object: nil)
         refresh()
-        // Only the tiny policy/activity projection polls with the panel closed.
-        // Client counters and app/window observation remain stopped.
+        activity.onActivity = { [weak self] data in self?.updateBadge(data) }
+        activity.monitor()
+        // Policy sampling stays independent of event delivery and tray animation.
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.sampleMode() }
         RunLoop.main.add(timer, forMode: .common); modeTimer = timer
     }
     deinit { modeTimer?.invalidate() }
     private func sampleMode() {
+        let t = ProcessInfo.processInfo.systemUptime
+        if !activityPanel.isShown && t-lastTick >= (activityDots > 0 || activity.latest.waiting > 0 ? 0.5 : 10) {
+            lastTick = t; activity.tick()
+        }
         guard !readingMode else { return }; readingMode = true
-        let home = runtimeHome
+        let home = runtimeHome, revision = modeRevision
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let mode = InteractionModeDisplay.read(home: home)
             DispatchQueue.main.async {
                 guard let self else { return }; self.readingMode = false
+                guard revision == self.modeRevision else { return }
                 if self.activity.mode != mode { self.activity.mode = mode; self.updateModeAppearance() }
             }
         }
     }
+    private func updateBadge(_ data: AgentActivitySnapshot) {
+        let active = data.groups.flatMap(\.members).filter { $0.working || (data.sampled-$0.lastSeen < 2500 && !$0.waiting && $0.volume > 0) }.count
+        let count = min(2,active)
+        let completed = previousCalls.map { data.calls > $0 } ?? false
+        previousCalls = data.calls
+        let changed = count != activityDots
+        activityDots = count
+        if changed { updateModeAppearance() }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        guard (completed || (changed && count > 0)), !SafetyController.shared.isStopped,
+              uptime-lastPulse > 1.5, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let button = item.button else { return }
+        lastPulse = uptime
+        button.wantsLayer = true
+        let pulse = CAKeyframeAnimation(keyPath:"transform.scale")
+        pulse.values = [1.0,0.92,1.035,1.0]
+        pulse.duration = 0.34
+        button.layer?.add(pulse,forKey:"openskyActivity")
+    }
+
     private func updateModeAppearance() {
         let stopped = SafetyController.shared.isStopped, mode = activity.mode
         let summary = mode.summary(paused: stopped)
-        item.button?.image = CloudMark.statusImage(mode: mode, stopped: stopped)
+        if let effective = mode.effective, mode.reason != .unavailable && !stopped && permissionsReady {
+            if lastDesktop == false && effective == .desktop { activity.recordHandoff() }
+            lastDesktop = effective == .desktop
+        } else { lastDesktop = nil }
+        item.button?.image = CloudMark.statusImage(mode: mode, stopped: stopped, dots: activityDots)
         let label = "OpenSky · \(summary)" + (!permissionsReady && !stopped ? " · Desktop permissions needed" : "")
         let canSkipWait = !stopped && permissionsReady && mode.reason == .ownerActive
         item.button?.toolTip = canSkipWait ? "\(label)\nClick to give OpenSky the desktop\nRight-click for controls" : label
@@ -145,6 +181,11 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
             "saved_mode": activity.mode.policy?.rawValue.lowercased() ?? "unavailable",
             "effective_mode": activity.mode.effective?.rawValue.lowercased() ?? "unavailable",
             "mode_summary": activity.mode.summary(paused: SafetyController.shared.isStopped)]
+        let counters = activity.latest
+        result["activity"] = ["working": counters.working, "waiting": counters.waiting,
+            "recent": counters.recent, "calls": counters.calls, "calls_15m": counters.volume,
+            "groups": counters.groups.count, "sampled_at": counters.sampled, "badge": activity.paused ? 0 : activityDots,
+            "handoffs": activity.handoffs] as [String:Any]
         // Own UI geometry lets clients target this menu without guessing a
         // position on multi-display desktops. No other app content is read.
         func desktopFrame(_ rect: NSRect) -> [CGFloat] {
@@ -160,9 +201,11 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
         return result
     }
     private func refresh() {
+        modeRevision &+= 1
         let stopped = SafetyController.shared.isStopped
         let ax = AXEngine.shared.isAXTrusted(), screen = CGPreflightScreenCaptureAccess(), post = CGPreflightPostEventAccess()
         permissionsReady = ax && screen && post
+        activity.paused = stopped; activity.permissionsReady = permissionsReady
         activity.mode = InteractionModeDisplay.read(home: runtimeHome)
         updateModeAppearance()
         permissions.title = "Accessibility \(ax ? "✓" : "—")   Screen Capture \(screen ? "✓" : "—")   Event Posting \(post ? "✓" : "—")"
