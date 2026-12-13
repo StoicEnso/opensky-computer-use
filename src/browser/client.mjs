@@ -11,7 +11,14 @@ export async function browserBridgeStatus() {
   try{const response=await fetch(settings.url+'/status',{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(1000)});const state=await response.json();if(!response.ok||state.service!==BROWSER_SERVICE||state.protocol!==BROWSER_PROTOCOL)throw new Error('Incompatible browser bridge or credentials.');return state;}
   catch(error){return {ok:false,connected:false,error_code:'browser_bridge_unavailable',error:error.message};}
 }
+let pendingBridge;
 export async function ensureBrowserBridge() {
+  // The broker still validates live ownership, pause, profile and target on
+  // every RPC. Only overlapping discovery and startup can share a promise.
+  if (!pendingBridge) pendingBridge = probeBridge().finally(()=>{pendingBridge=undefined;});
+  return pendingBridge;
+}
+async function probeBridge() {
   const current=await browserBridgeStatus();if(current.service===BROWSER_SERVICE)return current;
   browserToken(settings,true);
   const log=fs.openSync(path.join(settings.home,'browser-bridge.log'),'a',0o600);

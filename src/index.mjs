@@ -59,7 +59,15 @@ export async function daemonStatus() {
  * Ensures the resident OpenSky native macOS daemon (with the 60fps floating
  * click-through virtual cursor overlay window and stateful AX tree engine) is running.
  */
-export async function ensureDaemonRunning() {
+let pendingReadiness;
+async function readyDaemon() {
+  // Share concurrent probes only. Each RPC still authenticates and checks
+  // cooperation immediately before dispatch. Never retry an input RPC.
+  if (!pendingReadiness) pendingReadiness = probeDaemon().finally(()=>{pendingReadiness=undefined;});
+  return pendingReadiness;
+}
+export async function ensureDaemonRunning() { await readyDaemon(); return true; }
+async function probeDaemon() {
   try {
     const res = await fetch(`${DAEMON_URL}/health`, { signal: AbortSignal.timeout(600) });
     if (res.ok) {
@@ -67,7 +75,7 @@ export async function ensureDaemonRunning() {
       if (health.service !== "OpenSky Computer Use Daemon" || health.version !== NATIVE_API_VERSION) throw new Error("Port is occupied by an incompatible daemon. Stop it or choose another OPENSKY_PORT.");
       const status = await daemonStatus();
       if (!status.running) throw new Error("OpenSky is running with a different control token. Use the same OPENSKY_HOME.");
-      return true;
+      return status;
     }
   } catch (error) {
     if (/incompatible daemon|different control token/.test(error.message)) throw error;
@@ -104,7 +112,7 @@ export async function ensureDaemonRunning() {
   while (Date.now() < deadline) {
     try {
       const status = await daemonStatus();
-      if (status.running) return true;
+      if (status.running) return status;
     } catch { /* Readiness will be retried until the startup deadline. */ }
     await new Promise((resolve) => setTimeout(resolve, 120));
   }
@@ -124,9 +132,9 @@ async function callDaemonOperation(method, params = {}, { autoStart = true, repo
   const prepared = prepareInteraction(OPENSKY_HOME, method, params);
   if (prepared.result) return prepared.result;
   params = prepared.params;
-  if (autoStart) await ensureDaemonRunning();
+  const ready = autoStart ? await readyDaemon() : undefined;
   if(ownAXUpgradeRequired(method,params,undefined)) {
-    const native=await daemonStatus();
+    const native=ready??await daemonStatus();
     if(ownAXUpgradeRequired(method,params,native.build_version))return {ok:false,error_code:'native_ui_upgrade_required',error:'Inspecting or automating OpenSky’s own SwiftUI controls requires native build 1.3.7 or later. Older builds can crash when own Accessibility reads create result rows off the main thread. Passive Inspector status, show and close remain available; upgrade the native app at a quiet checkpoint and complete any real macOS consent. No input was sent.'};
   }
   // Recheck after startup/status waits: the owner may have returned meanwhile.
