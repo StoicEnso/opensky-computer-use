@@ -7,6 +7,11 @@ test('activity accepts only a fresh, live, private aggregate record from the nat
   const options={platform:'darwin',home:'/fixture',read:()=>JSON.stringify(record),stat:()=>({mode:0o600,uid:process.getuid()}),now:()=>100100,running:pid=>pid===123};
   const reconnecting=readUserActivity({...options,read:()=>JSON.stringify({...record,monitor_ready:false,monitor_status:'reconnecting'})});assert.equal(reconnecting.ok,false);assert.equal(reconnecting.idle_seconds,null);assert.equal(reconnecting.monitor_status,'reconnecting');
   assert.equal(readUserActivity({...options,read:()=>JSON.stringify({...record,monitor_ready:false,monitor_status:'untrusted text'})}).monitor_status,undefined);
+  const tray={...record,external_idle_seconds:0.1,sampled_uptime:800,tray_ready_since_uptime:799.9};
+  const traySample=readUserActivity({...options,read:()=>JSON.stringify(tray)});
+  assert.equal(traySample.tray_ready,true);
+  assert.equal(traySample.idle_seconds,0.2);
+  assert.equal(readUserActivity({...options,read:()=>JSON.stringify({...tray,tray_ready_since_uptime:801})}).tray_ready,undefined);
   const sample=readUserActivity(options);assert.equal(sample.ok,true);assert.equal(sample.idle_seconds,300.1);assert.equal(sample.input_contents_recorded,false);assert.equal(sample.own_input_filtered,true);
   for(const override of [{now:()=>102000},{now:()=>99000},{running:()=>false},{stat:()=>({mode:0o644,uid:process.getuid()})},{platform:'linux'},{read:()=>'{invalid'},{read:()=>JSON.stringify({...record,monitor_ready:false})},{read:()=>JSON.stringify({...record,own_input_filtered:false})},{read:()=>JSON.stringify({...record,external_idle_seconds:400})}])assert.equal(readUserActivity({...options,...override}).ok,false);
 });
@@ -22,6 +27,11 @@ test('auto cooperation crosses the exact two-minute boundary and yields on renew
     seconds=120;assert.equal(readInteractionMode(root,options).effective_mode,'desktop');
     assert.deepEqual(prepareInteraction(root,'press_key',{keys:['Return']},options),{params:{keys:['Return']}});
     seconds=0.01;assert.equal(readInteractionMode(root,options).effective_mode,'alongside');
+    const trayOptions={activityProbe:()=>({ok:true,idle_seconds:seconds,tray_ready:true})};
+    assert.equal(readInteractionMode(root,trayOptions).effective_mode,'desktop');
+    assert.equal(readInteractionMode(root,trayOptions).desktop_override,undefined);
+    assert.deepEqual(prepareInteraction(root,'press_key',{keys:['Return']},trayOptions),{params:{keys:['Return']}});
+    assert.equal(readInteractionMode(root,options).effective_mode,'alongside');
     assert.equal(prepareInteraction(root,'inspector',{action:'show',activate:true},options).result.deferred,true);
     const target={app:'Fixture',element_index:1,snapshot_id:'fresh'};
     assert.equal(prepareInteraction(root,'click',target,options).params.mode,'background');

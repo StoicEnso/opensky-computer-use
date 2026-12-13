@@ -18,6 +18,15 @@ func checkInteractionModeDisplay(to directory: URL, save: (NSView, String) throw
     precondition(resolve(auto, activity, at: now + 1500).effective == .desktop)
     precondition(resolve(auto, activity, at: now + 1501).reason == .unavailable)
     precondition(resolve(auto, activity, at: now - 1).reason == .unavailable)
+    var trayActivity = activity
+    trayActivity["external_idle_seconds"] = 0.1
+    trayActivity["sampled_uptime"] = 800.0
+    trayActivity["tray_ready_since_uptime"] = 799.9
+    precondition(resolve(auto, trayActivity).reason == .trayReady)
+    precondition(resolve(auto, trayActivity, at: now + 1501).effective == .alongside)
+    precondition(resolve(["mode": "alongside"], trayActivity).effective == .alongside)
+    trayActivity["tray_ready_since_uptime"] = 801.0
+    precondition(resolve(auto, trayActivity).effective == .alongside)
     precondition(resolve(auto, activity, alive: false).effective == .alongside)
     precondition(resolve(auto).reason == .unavailable)
     for (key, value) in [("monitor_ready", false as Any), ("schema", true), ("pid", 0), ("pid", 1.5),

@@ -26,9 +26,21 @@ func checkCooperationInterlock() {
     precondition(control.isCurrent(second) && !control.isCurrent(first), "Idle permits new work, never old queued work")
     control.withTicket(first) { precondition(SafetyController.shared.isStopped) }
     control.withTicket(nil) { precondition(!SafetyController.shared.isStopped, "Background work continues") }
+    let click = ProcessInfo.processInfo.systemUptime + 122
+    let tray = InteractionModeDisplay(policy: .auto, effective: .desktop, reason: .trayReady, trayReadySince: click)
+    control.externalInputObserved(now: click - 0.01)
+    control.update(tray, now: click)
+    let trayTicket = control.ticket
+    precondition(control.isCurrent(trayTicket), "The menu-bar click skips the idle wait")
+    control.externalInputObserved(now: click + 1)
+    precondition(!control.isCurrent(trayTicket), "Activity ends the menu-bar handoff")
+    control.update(tray, now: click + 1.1)
+    precondition(!control.isCurrent(control.ticket), "A stale handoff cannot re-enable desktop after new activity")
+    control.update(idle, now: click + 122)
+
     let override = InteractionModeDisplay(policy: .auto, effective: .desktop, reason: .temporary)
-    control.update(override); let explicit = control.ticket
-    control.externalInputObserved()
+    control.update(override, now: click + 123); let explicit = control.ticket
+    control.externalInputObserved(now: click + 124)
     precondition(control.isCurrent(explicit), "Honor an explicit bounded owner turn")
     control.update(InteractionModeDisplay(policy: .auto, effective: .alongside, reason: .ownerActive))
     precondition(!control.isCurrent(explicit), "Expired override yields")

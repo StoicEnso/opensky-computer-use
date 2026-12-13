@@ -40,7 +40,7 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
         for entry in menu.items { entry.target = self }
         quickMenu = menu
         item.button?.target = self
-        item.button?.action = #selector(toggleActivity)
+        item.button?.action = #selector(statusItemClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         activityPanel.behavior = .transient
         activityPanel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -85,8 +85,11 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
         let summary = mode.summary(paused: stopped)
         item.button?.image = CloudMark.statusImage(mode: mode, stopped: stopped)
         let label = "OpenSky · \(summary)" + (!permissionsReady && !stopped ? " · Desktop permissions needed" : "")
-        item.button?.toolTip = label
+        let canSkipWait = !stopped && permissionsReady && mode.reason == .ownerActive
+        item.button?.toolTip = canSkipWait ? "\(label)\nClick to give OpenSky the desktop\nRight-click for controls" : label
         item.button?.setAccessibilityLabel(label)
+        item.button?.setAccessibilityHelp(canSkipWait
+            ? "Click to give OpenSky the desktop. Control-click for controls." : "Open OpenSky controls.")
         status.title = label
     }
 
@@ -106,11 +109,26 @@ final class OpenSkyMenu: NSObject, NSMenuDelegate, NSPopoverDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) { refresh() }
-    @objc private func toggleActivity() {
-        if (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option), let button = item.button {
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        if event?.modifierFlags.contains(.option) == true, let button = item.button {
             activityPanel.performClose(nil)
             quickMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
             return
+        }
+        // An AX press or an OpenSky-generated event must not claim desktop authority.
+        let eventSource = event?.cgEvent
+        let localClick = event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) != true
+            && eventSource?.getIntegerValueField(.eventSourceUnixProcessID) == 0
+            && eventSource?.getIntegerValueField(.eventSourceUserData) != ExternalActivityClock.ownEventMarker
+            && event?.window === item.button?.window
+        if localClick && !SafetyController.shared.isStopped {
+            refresh()
+            if permissionsReady && activity.mode.reason == .ownerActive && UserActivityTracker.shared.skipIdleWait() {
+                activityPanel.performClose(nil)
+                refresh()
+                return
+            }
         }
         _ = activityControl(action: activityPanel.isShown ? "close" : "show")
     }

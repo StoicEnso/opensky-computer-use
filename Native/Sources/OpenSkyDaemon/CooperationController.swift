@@ -27,7 +27,9 @@ final class CooperationController {
         automatic = mode.automatic; overridden = mode.reason == .temporary
         // A file sample can precede the live callback. Never re-enable a yielded
         // auto operation from that older sample, even if the owner stays in one app.
-        let available = mode.effective == .desktop && (!automatic || overridden || now - lastExternal >= InteractionModeDisplay.idleSeconds)
+        let trayReady = mode.trayReadySince.map { $0 >= lastExternal && $0 <= now } ?? false
+        let autoReady = mode.reason == .trayReady ? trayReady : now - lastExternal >= InteractionModeDisplay.idleSeconds
+        let available = mode.effective == .desktop && (!automatic || overridden || autoReady)
         if desktop && !available { generation &+= 1 }
         desktop = available
     }
