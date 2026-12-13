@@ -5,7 +5,7 @@ export function cooperationState(home, readMode=readInteractionMode) {
   const state=readMode(home);
   const effective=state.ok ? state.effective_mode??state.interaction_mode : 'alongside';
   const reason=!state.ok?'mode_unavailable':state.desktop_override?'explicit_desktop_turn':
-    state.interaction_mode==='auto'?(state.user_activity?.ok?(effective==='desktop'?'idle':'owner_active'):'activity_unavailable'):'selected';
+    state.interaction_mode==='auto'?(state.user_activity?.ok?(effective==='desktop'?(state.user_activity.tray_ready?'tray_click':'idle'):'owner_active'):'activity_unavailable'):'selected';
   return {interaction_mode:state.interaction_mode??'unavailable',effective_mode:effective,
     desktop_available:effective==='desktop',reason,
     next_step:effective==='desktop'?

@@ -73,6 +73,8 @@ One little cloud. Its expression tells you how agents can work:
 
 No separate Auto badge or extra symbols. The cloud shows the current behavior, however it was selected. Open it for a plain-language explanation, real working clients and pause controls. Automatic switching still follows the two-minute idle preference; temporary turns still return to the saved mode. Missing activity keeps automatic operation alongside, and the panel identifies missing Mac permissions. Display changes never grant permissions or resume control. [Validation](artifacts/2026-10-19-opensky-cloud-expressions-results-Codex.json).
 
+In native build **1.4.6**, left-click the cloud while Auto is working alongside you to skip the idle wait and give OpenSky the desktop immediately. Auto stays selected and yields when you next use your mouse or keyboard. Right-click or Control-click for the activity panel, Inspector and Pause.
+
 ![OpenSky cloud expressions at menu-bar size, with enlarged details](artifacts/2026-10-19-opensky-cloud-expressions-Codex.png)
 
 [See the simplified panel](artifacts/2026-10-19-opensky-activity-cloud-expressions-Codex.png) — disposable sample clients, not agents bundled with OpenSky.

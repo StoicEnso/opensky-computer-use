@@ -36,6 +36,15 @@ final class UserActivityTracker {
     private var feedbackMonitoringUntil: TimeInterval = 0
     private var monitorReady = false
     private var cooperationPolicy = "alongside"
+    private var trayReadySince: TimeInterval?
+
+    func skipIdleWait() -> Bool {
+        precondition(Thread.isMainThread)
+        guard monitorReady, cooperationPolicy == "auto" else { return false }
+        trayReadySince = ProcessInfo.processInfo.systemUptime
+        sample()
+        return trayReadySince != nil
+    }
 
     func requestFeedbackMonitoring() {
         precondition(Thread.isMainThread)
@@ -79,8 +88,11 @@ final class UserActivityTracker {
         let marker = event.getIntegerValueField(.eventSourceUserData)
         clock.observe(marker: marker, now: ProcessInfo.processInfo.systemUptime)
         if marker != ExternalActivityClock.ownEventMarker {
+            let wasTrayReady = trayReadySince != nil
+            trayReadySince = nil
             CooperationController.shared.externalInputObserved()
             CursorOverlayManager.shared.externalInputObserved()
+            if wasTrayReady { sample() }
         }
     }
     private func installMonitor(now: TimeInterval) {
@@ -96,6 +108,7 @@ final class UserActivityTracker {
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                     CooperationController.shared.update(.unavailable)
                     tracker.monitorReady = false
+                    tracker.trayReadySince = nil
                     tracker.clock = ExternalActivityClock(now: ProcessInfo.processInfo.systemUptime)
                 } else { tracker.observe(event) }
                 return Unmanaged.passUnretained(event)
@@ -118,7 +131,8 @@ final class UserActivityTracker {
         let modeURL = URL(fileURLWithPath: home).appendingPathComponent("interaction-mode.json")
         let config = (try? Data(contentsOf: modeURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         cooperationPolicy = Self.isAutoConfig(config) ? "auto" : (config?["mode"] as? String ?? "desktop")
-        let permitted = (Self.isAutoConfig(config) || now < feedbackMonitoringUntil) && AXIsProcessTrusted()
+        let automatic = Self.isAutoConfig(config)
+        let permitted = (automatic || now < feedbackMonitoringUntil) && AXIsProcessTrusted()
         if permitted, let tap = eventTap {
             if !CFMachPortIsValid(tap) {
                 // Permission changes can retire the WindowServer tap while its
@@ -135,16 +149,22 @@ final class UserActivityTracker {
         let generalIdle = permitted ? Self.generalIdle() : nil
         let ready = permitted && eventTap.map { CGEvent.tapIsEnabled(tap: $0) } == true && generalIdle != nil
         monitorReady = ready
-        let record: [String: Any] = ["schema": 1, "pid": ProcessInfo.processInfo.processIdentifier,
+        if !ready || !automatic { trayReadySince = nil }
+        var record: [String: Any] = ["schema": 1, "pid": ProcessInfo.processInfo.processIdentifier,
             "sampled_uptime": now, "sampled_at_ms": Int64(Date().timeIntervalSince1970 * 1000), "external_idle_seconds": ready ? clock.idle(at: now, generalIdle: generalIdle) : 0,
             "observed_for_seconds": ready ? max(0, now - clock.startedAt) : 0,
             "monitor_ready": ready, "monitor_status": ready ? "ready" : (!permitted ? "not_enabled" : (eventTap == nil ? "reconnecting" : (generalIdle == nil ? "idle_signal_unavailable" : "tap_disabled"))),
             "monitor_backend": "quartz_listen_only", "own_input_filtered": true, "input_contents_recorded": false]
-        CooperationController.shared.update(InteractionModeDisplay.resolve(config: config, missing: !FileManager.default.fileExists(atPath: modeURL.path), activity: record, now: Date().timeIntervalSince1970 * 1000))
+        if let trayReadySince { record["tray_ready_since_uptime"] = trayReadySince }
         let file = URL(fileURLWithPath: home).appendingPathComponent("user-activity.json")
-        if let data = try? JSONSerialization.data(withJSONObject: record) {
-            try? data.write(to: file, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        do {
+            let data = try JSONSerialization.data(withJSONObject: record)
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch {
+            trayReadySince = nil
+            record.removeValue(forKey: "tray_ready_since_uptime")
         }
+        CooperationController.shared.update(InteractionModeDisplay.resolve(config: config, missing: !FileManager.default.fileExists(atPath: modeURL.path), activity: record, now: Date().timeIntervalSince1970 * 1000))
     }
 }

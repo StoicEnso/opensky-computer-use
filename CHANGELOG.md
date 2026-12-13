@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Native build 1.4.6 lets a left-click on the OpenSky cloud skip Auto’s idle wait. New mouse or keyboard activity gives the desktop back. Right-click or Control-click still opens the panel.
+
 ## 1.8.0 — 6 December 2026
 
 - Select an eligible Chrome window for inactive tabs. Release borrowed tabs instead of closing them, and hand off work with Continue and Take back on the same tab.

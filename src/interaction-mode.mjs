@@ -10,7 +10,8 @@ export const AUTO_IDLE_SECONDS=120;
 function resolveAuto(activityProbe,home) {
   let activity;try{activity=activityProbe({home});}catch{activity={ok:false,idle_seconds:null,error_code:'user_activity_unavailable'};}
   const idle=activity.ok===true&&Number.isFinite(activity.idle_seconds)&&activity.idle_seconds>=AUTO_IDLE_SECONDS;
-  return {ok:true,interaction_mode:'auto',effective_mode:idle?'desktop':'alongside',idle_threshold_seconds:AUTO_IDLE_SECONDS,user_activity:activity};
+  const trayReady=activity.ok===true&&activity.tray_ready===true;
+  return {ok:true,interaction_mode:'auto',effective_mode:idle||trayReady?'desktop':'alongside',idle_threshold_seconds:AUTO_IDLE_SECONDS,user_activity:activity};
 }
 
 /** Shared by new MCP, CLI and SDK calls; never starts or resumes the engine. */

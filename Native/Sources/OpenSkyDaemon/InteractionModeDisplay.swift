@@ -1,13 +1,13 @@
 import AppKit
 
-/// Read-only projection of the SDK's cooperation policy. This never changes mode,
-/// starts activity monitoring, resumes control or grants desktop authority.
+/// Menu bar presentation of the shared cooperation policy.
 struct InteractionModeDisplay: Equatable {
     enum Policy: String { case auto = "Auto", alongside = "Alongside", desktop = "Desktop" }
     enum Effective: String { case alongside = "Alongside", desktop = "Desktop" }
-    enum Reason { case selected, ownerActive, idle, unavailable, temporary, invalid }
+    enum Reason { case selected, ownerActive, idle, trayReady, unavailable, temporary, invalid }
     static let idleSeconds = 120.0
     var policy: Policy?; var effective: Effective?; var reason: Reason
+    var trayReadySince: TimeInterval? = nil
     static let unavailable = Self(policy: nil, effective: nil, reason: .invalid)
     var automatic: Bool { policy == .auto }
     func title(paused: Bool, permissionsReady: Bool) -> String {
@@ -22,6 +22,7 @@ struct InteractionModeDisplay: Equatable {
         if reason == .invalid { return "Check your mode with opensky mode." }
         if effective == .desktop && !permissionsReady { return "Open Setup to check macOS access." }
         if reason == .temporary { return "Returns to your usual mode when this turn ends." }
+        if reason == .trayReady { return "Shared input is available until you use your Mac again." }
         if automatic {
             if reason == .unavailable { return "Activity signal unavailable. Staying alongside." }
             return effective == .desktop ? "Shared input available while you’re idle." : "Desktop turns after 2 minutes idle."
@@ -61,6 +62,10 @@ struct InteractionModeDisplay: Equatable {
               let observed = number(activity["observed_for_seconds"]), observed >= idle else { return fallback }
         let age = (now - sampled) / 1000
         guard age >= 0 && age <= 1.5 else { return fallback }
+        if let since = number(activity["tray_ready_since_uptime"]), let uptime = number(activity["sampled_uptime"]),
+           since > 0, since <= uptime {
+            return Self(policy: .auto, effective: .desktop, reason: .trayReady, trayReadySince: since)
+        }
         let ready = floor((idle + age) * 1000) / 1000 >= idleSeconds
         return Self(policy: .auto, effective: ready ? .desktop : .alongside, reason: ready ? .idle : .ownerActive)
     }
