@@ -54,7 +54,7 @@ public final class OpenSkyRPCDispatcher {
             SafetyController.shared.setStopped(false)
             return ["ok": true, "stopped": false]
         case "shutdown":
-            SafetyController.shared.setStopped(true)
+            SafetyController.shared.setStopped(true, persist: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApplication.shared.terminate(nil) }
             return ["ok": true, "message": "OpenSky is shutting down."]
         case "ping", "status":
@@ -818,6 +818,7 @@ DispatchQueue.main.async {
 
     do {
         let server = LocalHTTPServer(port: portEnv, token: try loadControlToken())
+        SafetyController.shared.restorePause(home: ProcessInfo.processInfo.environment["OPENSKY_HOME"] ?? NSHomeDirectory() + "/.local/share/opensky")
         try server.start()
         residentServer = server
         residentMenu = OpenSkyMenu()

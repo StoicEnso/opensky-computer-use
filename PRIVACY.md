@@ -2,6 +2,8 @@
 
 Updated 13 December 2026 for runtime 1.9.0 / native API 1.3.0 and UI build 1.4.7.
 
+A local native-paused marker remembers an explicit pause across restarts. Resume clears it.
+
 Cooperation notifications contain mode, availability, reason and scheduling guidance only. They do not contain input contents, page data or target names. Connected MCP clients may display or retain these notifications under their own settings.
 
 OpenSky is a local macOS control engine. There is no developer upload endpoint, outbound telemetry or OpenSky cloud relay. Native control uses authenticated loopback RPC; MCP communicates with the connected agent over standard input/output. Apple Vision OCR runs on the Mac. Optional local activity counters support the menu-bar activity view; they are not sent to OpenSky's developers.

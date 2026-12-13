@@ -4,6 +4,7 @@
 
 - Open the cloud with a right-click to see live work, mode waits and a 15-minute history. Expand sessions and Today for last actions, call outcomes and observed Desktop handoffs. Small activity dots keep quick calls visible.
 - Native build 1.4.7 updates the tray from changed records, batches Accessibility reads and preserves per-action control checks. Concurrent clients in one runtime share overlapping discovery requests.
+- Preserve a native pause when macOS reopens the app or an upgrade replaces it.
 - Reconnect existing MCP clients after upgrading. The ad-hoc signed native app may need fresh macOS permission grants.
 
 - Native build 1.4.6 lets a left-click on the OpenSky cloud skip Auto’s idle wait. New mouse or keyboard activity gives the desktop back. Right-click or Control-click still opens the panel.

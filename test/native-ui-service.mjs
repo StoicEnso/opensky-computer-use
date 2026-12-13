@@ -82,8 +82,20 @@ try {
     assert.equal((await control({action:'show'})).window_id,next.window_id,'Showing an existing Inspector must preserve its current window.');
     assert.equal((await control({action:'close'})).visible,false);
   }
+  const restart = async () => {
+    await sky.shutdown();
+    for (let n=0;n<60&&(await daemonStatus()).running;n++) await new Promise(r=>setTimeout(r,50));
+    assert.equal((await daemonStatus()).running,false);
+    await sdk.ensureDaemonRunning();
+    const next = await daemonStatus();
+    assert.equal((await nativeProcessIdentity(next.pid,path.join(candidate,'Contents/MacOS/OpenSky'))).binaryMatches,true);
+    return next;
+  };
+  assert.equal((await restart()).stopped,true,'A tray pause must survive restart.');
+  assert.equal((await sky.resume()).stopped,false);
+  assert.equal((await restart()).stopped,false,'A plain shutdown must not create a tray pause.');
   assert.equal(front(),before,'Background Inspector presentation must preserve the frontmost app.');
-  console.log(JSON.stringify({passed:true,distinctDisposableBundleIdentity:true,nativeBuild:native.build_version,backgroundInspectorOpened:true,threeFreshReopenWindowsAndSettledFramesPassed:true,liveTrayTemplateAndNoText:true,passiveSavedEffectiveModeAndOverrideExpiryVerified:true,pausedTrayLabelVerified:true,invalidRequestsRejected:true,foregroundActivationDeferred:true,inspectorClosedWhilePaused:true,frontmostAppUnchanged:true,thirdPartyWindowInspectionVerified:false,installedAppPermissionsVerified:false,permissionsRequested:false}));
+  console.log(JSON.stringify({passed:true,pauseAcrossRestarts:true,distinctDisposableBundleIdentity:true,nativeBuild:native.build_version,backgroundInspectorOpened:true,threeFreshReopenWindowsAndSettledFramesPassed:true,liveTrayTemplateAndNoText:true,passiveSavedEffectiveModeAndOverrideExpiryVerified:true,pausedTrayLabelVerified:true,invalidRequestsRejected:true,foregroundActivationDeferred:true,inspectorClosedWhilePaused:true,frontmostAppUnchanged:true,thirdPartyWindowInspectionVerified:false,installedAppPermissionsVerified:false,permissionsRequested:false}));
 } finally {
   if(daemonStatus&&(await daemonStatus()).running)await sky.shutdown();
   fs.rmSync(root,{recursive:true,force:true});
