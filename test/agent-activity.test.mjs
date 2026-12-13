@@ -24,7 +24,7 @@ test('active clients are distinct sessions, not requests; latency and counters r
   const result=read();assert.equal(result.working,0);assert.equal(result.calls,3);assert.equal(result.deferred,1);assert.equal(result.failed,1);assert.equal(result.average_ms,500);
   assert.equal(result.buckets.reduce((sum,bin)=>sum+bin.calls,0),3);
   const stored=readdirSync(path.join(home,'agent-activity')).map(file=>JSON.parse(readFileSync(path.join(home,'agent-activity',file),'utf8')));
-  for(const record of stored){assert.deepEqual(Object.keys(record).sort(),['schema','id','pid','name','interface','updated_at','day','calls','failed','deferred','duration_ms','pending','buckets'].sort());}
+  for(const record of stored){assert.deepEqual(Object.keys(record).sort(),['schema','id','pid','name','interface','updated_at','day','calls','failed','deferred','duration_ms','pending','buckets','last','background','desktop','yielded','recovered'].sort());}
 }));
 test('dead processes, stale pending requests and old clients never remain working',()=>fixture(({home,now,advance,read})=>{
   createActivityRecorder({home,now,pid:9999}).begin('native.click');
@@ -70,4 +70,57 @@ test('one exited CLI process retains totals without looking like a live agent',(
   const result=spawnSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,OPENSKY_HOME:home},encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
   const state=readAgentActivity({home});assert.equal(state.calls,1);assert.equal(state.working,0);assert.equal(state.recent,0);
+}));
+
+test('every browser action counts, across fast exits, waits, handoffs and recoveries',async()=>{
+  const {browserMethods}=await import('../src/browser/settings.mjs');
+  fixture(({home,now,advance,read})=>{
+    const r=createActivityRecorder({home,now,pid:123});
+    for(const method of browserMethods){
+      const finish=r.begin('browser.'+method);
+      assert.equal(read().working,method==='status'?0:1,method);
+      finish({ok:true});
+    }
+    const before=read();
+    assert.equal(before.background,browserMethods.size-1);
+    const wait=r.begin('wait.desktop');
+    assert.equal(read().waiting,1);assert.equal(read().working,0);
+    wait({ok:true});assert.equal(read().calls,before.calls);
+    r.begin('native.click')({ok:false,error_code:'desktop_yielded'});
+    advance(1000);r.begin('native.click')({ok:true},'desktop');
+    r.begin('native.click')({ok:true},'background');
+    const a=read();
+    assert.equal(a.recovered,1);assert.equal(a.yielded,1);assert.equal(a.deferred,1);
+    assert.equal(a.desktop,1);assert.equal(a.background,before.background+1);
+    assert.equal(a.successful,a.calls-1);
+    assert.equal(a.history[0].last_method,'native.click');
+    assert.equal(a.history[0].outcome,'success');
+    advance(61000);assert.equal(read().clients.length,0);assert.equal(read().history.length,1);
+    advance(900000);assert.equal(read().history.length,0);
+  });
+});
+
+test('finished work from exited clients stays visible, labels and results stay private',()=>fixture(({home,now,read})=>{
+  const r=createActivityRecorder({home,now,pid:9999,client:{name:'sensitive title',interface:'secret'}});
+  r.begin('browser.tab_handoff')({ok:true});
+  const snapshot=read();
+  assert.equal(snapshot.working+snapshot.recent+snapshot.waiting,0);
+  assert.equal(snapshot.history[0].name,'MCP client');
+  assert.equal(snapshot.history[0].last_method,'browser.tab_handoff');
+  const dir=path.join(home,'agent-activity'), file=path.join(dir,readdirSync(dir)[0]);
+  const stored=readFileSync(file,'utf8');
+  assert.doesNotMatch(stored,/secret|sensitive/);
+  writeFileSync(file,JSON.stringify({...JSON.parse(stored),last:{method:'private',outcome:'private',at:now()}}));
+  assert.doesNotMatch(JSON.stringify(read()),/private/);
+}));
+
+test('one maintenance pass per hour, with new sessions still recorded',()=>fixture(({home,read})=>{
+  const dir=path.join(home,'agent-activity');
+  const record=()=>createActivityRecorder({home}).begin('browser.batch')({ok:true});
+  record();
+  const marker=path.join(home,'.activity-maintenance');
+  const first=lstatSync(marker).ino;
+  record();assert.equal(lstatSync(marker).ino,first);
+  assert.equal(readdirSync(dir).length,2);
+  assert.equal(readAgentActivity({home}).calls,2);
 }));

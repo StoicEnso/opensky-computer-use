@@ -14,7 +14,7 @@ enum CloudMark {
     static func image(stopped: Bool = false) -> NSImage {
         image(expression: stopped ? .paused : .desktop)
     }
-    private static func image(expression: Expression) -> NSImage {
+    private static func image(expression: Expression, dots: Int = 0) -> NSImage {
         let image = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
             let cloud = NSBezierPath()
             cloud.move(to: NSPoint(x: 5, y: 14))
@@ -45,6 +45,12 @@ enum CloudMark {
                 for x in [CGFloat(6.2), CGFloat(9.3), CGFloat(12.4)] { NSBezierPath(ovalIn: NSRect(x: x, y: 8, width: 1.6, height: 1.6)).fill() }
             }
             NSGraphicsContext.restoreGraphicsState()
+            if dots > 0 {
+                NSColor.black.setFill()
+                for x: CGFloat in dots > 1 ? [14.8, 18] : [16.5] {
+                    NSBezierPath(ovalIn:NSRect(x:x-1.15,y:0.3,width:2.3,height:2.3)).fill()
+                }
+            }
             return true
         }
         image.isTemplate = true
@@ -52,7 +58,7 @@ enum CloudMark {
     }
     /// The face shows available control, independent of how the policy chose it.
     /// Auto, manual and temporary desktop turns share the same compact cloud.
-    static func statusImage(mode: InteractionModeDisplay, stopped: Bool = false) -> NSImage {
-        image(expression: expression(mode: mode, stopped: stopped))
+    static func statusImage(mode: InteractionModeDisplay, stopped: Bool = false, dots: Int = 0) -> NSImage {
+        image(expression: expression(mode: mode, stopped: stopped), dots: stopped ? 0 : dots)
     }
 }
