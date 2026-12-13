@@ -34,6 +34,6 @@ do{try UserActivityTracker().checkRetiredTapRecovery(home:CommandLine.arguments[
 catch{fputs(String(describing:error)+"\\n",stderr);exit(1)}
 `;
  const main=path.join(root,'main.swift'),binary=path.join(root,'probe');fs.writeFileSync(main,swift);
- execFileSync('swiftc',['-O',main,'-framework','AppKit','-framework','ApplicationServices','-o',binary],{stdio:'pipe'});
+ execFileSync('swiftc',['-O',main,...['InteractionModeDisplay.swift','CooperationController.swift'].map(file=>path.join(path.dirname(source),file)),'-framework','AppKit','-framework','ApplicationServices','-o',binary],{stdio:'pipe'});
  const run=spawnSync(binary,[path.join(root,'runtime')],{encoding:'utf8',timeout:15000});assert.equal(run.status,0,run.stderr||run.error?.message);console.log(run.stdout.trim());
 }finally{fs.rmSync(root,{recursive:true,force:true});}

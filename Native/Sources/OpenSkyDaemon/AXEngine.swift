@@ -156,7 +156,7 @@ public final class AXEngine {
 
     public func listApps(includeRunningOnly: Bool = false) -> [AppSummary] {
         let running = NSWorkspace.shared.runningApplications
-        let cgWindows = fetchAllOnScreenWindows()
+        let windowsByPID = Dictionary(grouping:fetchAllOnScreenWindows(),by: \.pid)
 
         var results: [AppSummary] = []
         var seenBundles = Set<String>()
@@ -165,7 +165,7 @@ public final class AXEngine {
             guard app.activationPolicy == .regular || app.bundleIdentifier == "com.apple.finder" else { continue }
             let bundleId = app.bundleIdentifier ?? app.localizedName ?? "pid.\(app.processIdentifier)"
             seenBundles.insert(bundleId)
-            let appWindows = cgWindows.filter { $0.pid == app.processIdentifier }.map {
+            let appWindows = (windowsByPID[app.processIdentifier] ?? []).map {
                 WindowSummary(id: $0.windowId, app: app.localizedName ?? bundleId, title: $0.title, frame: $0.frame)
             }
             results.append(
@@ -573,15 +573,20 @@ public final class AXEngine {
     ) {
         if depth > maxDepth || nodeMap.count >= maxElements || observationBudget?.permitsRead == false { return }
 
-        let rawRole = getStringAttribute(element, kAXRoleAttribute as String) ?? "Element"
-        let subrole = getStringAttribute(element, kAXSubroleAttribute as String)
-        let role = friendlyRoleName(rawRole: rawRole, subrole: subrole)
-
-        let title = getStringAttribute(element, kAXTitleAttribute as String) ?? ""
-        let desc = getStringAttribute(element, kAXDescriptionAttribute as String) ?? ""
-        let value = getStringAttribute(element, kAXValueAttribute as String)
-        let placeholder = getStringAttribute(element, kAXPlaceholderValueAttribute as String)
-        let enabled = getBoolAttribute(element, kAXEnabledAttribute as String) ?? true
+        let attributes = copyNodeAttributes(element)
+        func string(_ key: String) -> String? {
+            guard let attributes else { return getStringAttribute(element,key) }
+            if let text = attributes[key] as? String { return text }
+            return (attributes[key] as? NSNumber)?.stringValue
+        }
+        let rawRole = string(kAXRoleAttribute) ?? "Element"
+        let role = friendlyRoleName(rawRole: rawRole, subrole: string(kAXSubroleAttribute))
+        let title = string(kAXTitleAttribute) ?? ""
+        let desc = string(kAXDescriptionAttribute) ?? ""
+        let value = string(kAXValueAttribute)
+        let placeholder = string(kAXPlaceholderValueAttribute)
+        let enabled = attributes.map { ($0[kAXEnabledAttribute] as? NSNumber)?.boolValue ?? true }
+            ?? getBoolAttribute(element,kAXEnabledAttribute) ?? true
         let settable = isAttributeSettable(element, kAXValueAttribute as String)
         let frame = getFrame(of: element)
         let actions = getActions(of: element)
@@ -599,7 +604,7 @@ public final class AXEngine {
             frame: frame,
             isSettable: settable,
             actions: actions,
-            identifier: getStringAttribute(element, kAXIdentifierAttribute as String),
+            identifier: string(kAXIdentifierAttribute),
             enabled: enabled
         )
         nodeMap[idx] = node
@@ -698,6 +703,37 @@ public final class AXEngine {
         default:
             return rawRole.hasPrefix("AX") ? String(rawRole.dropFirst(2)).lowercased() : rawRole.lowercased()
         }
+    }
+
+    // Batch metadata only during traversal. Frame, actionability and pre-input
+    // target verification keep their own live reads. Do not cache across nodes.
+    private static let nodeKeys = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute,
+        kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute,
+        kAXEnabledAttribute, kAXIdentifierAttribute]
+    private func copyNodeAttributes(_ element: AXUIElement) -> [String:Any]? {
+        guard beginRead(element) else { return nil }
+        defer { endRead(element) }
+        var raw: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, Self.nodeKeys as CFArray, [], &raw) == .success,
+              let values = raw as? [Any], values.count == Self.nodeKeys.count, values.first is String else {
+            return nil  // Older or incomplete AX providers use the original single reads.
+        }
+        var attributes = [String:Any](minimumCapacity:values.count)
+        for (key,value) in zip(Self.nodeKeys,values) {
+            if value is NSNull { continue }
+            if CFGetTypeID(value as CFTypeRef) == AXValueGetTypeID() {
+                let ax = value as! AXValue
+                if AXValueGetType(ax) == .axError {
+                    var error = AXError.success
+                    // Unsupported or absent attributes are normal. A failed batch
+                    // transport must fall back, never silently lose a title or value.
+                    if !AXValueGetValue(ax,.axError,&error) || (error != .attributeUnsupported && error != .noValue) { return nil }
+                    continue
+                }
+            }
+            attributes[key] = value
+        }
+        return attributes
     }
 
     private func beginRead(_ element: AXUIElement) -> Bool {
